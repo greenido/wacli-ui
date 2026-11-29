@@ -519,7 +519,7 @@ docs/        The PRD and design notes
 
 ### Releasing
 
-Releases are driven by tags. Push a `v*` tag and GitHub Actions lints, typechecks, tests and builds, stamps the tag's version into `package.json`, publishes to npm with provenance, and creates a GitHub Release with the tarball attached.
+Releases are driven by tags. Push a `v*` tag and GitHub Actions lints, typechecks, tests and builds, stamps the tag's version into `package.json`, publishes to npm with provenance, and creates a GitHub Release with the tarball attached. Publishing uses npm [trusted publishing](https://docs.npmjs.com/trusted-publishers): the package trusts this repo's `release.yml`, so there's no npm token to store, rotate or feed a 2FA code.
 
 ```bash
 git tag vX.Y.Z
