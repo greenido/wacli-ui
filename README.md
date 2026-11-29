@@ -15,7 +15,7 @@ Read, search, schedule and (carefully) send WhatsApp messages from a big screen 
 [![safe mode](https://img.shields.io/badge/safe%20mode-on%20by%20default-E8B96A)](#-safety-rails-aka-are-you-sure-sure)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[Quick start](#quick-start) · [Tour](#the-tour) · [Shortcuts](#keyboard-shortcuts) · [How it works](#how-it-works) · [Security](#security--privacy) · [Config](#configuration) · [API](#rest--websocket-api) · [FAQ](#faq)
+[Quick start](#quick-start) · [Beginner's guide](docs/getting-started.md) · [Tour](#the-tour) · [Shortcuts](#keyboard-shortcuts) · [How it works](#how-it-works) · [Security](#security--privacy) · [Config](#configuration) · [API](#rest--websocket-api) · [FAQ](#faq)
 
 </div>
 
@@ -55,6 +55,8 @@ Your phone has a six-inch screen and a keyboard made of glass. Your desk has a b
 ---
 
 ## Quick start
+
+> 🧭 **Not a developer?** Start with the **[step-by-step guide for Mac and Windows](docs/getting-started.md)**. It assumes you've never opened a Terminal and walks you from zero to WhatsApp-on-the-big-screen in about 15 minutes. The rest of this section is the express lane.
 
 **You'll need:**
 
@@ -561,6 +563,7 @@ Only if you unlock live sends, type a message, press Enter, and then confirm the
 
 ## Further reading
 
+- [Getting started, no developer badge required](docs/getting-started.md): installing and running it on a Mac or Windows PC, one pasted line at a time.
 - [Product requirements](docs/wacli-mission-control-PRD.md): what this is for, and what it deliberately isn't.
 - [Replacing wacli with Baileys?](docs/baileys-evaluation.md): the evaluation, and why the answer was "stay on wacli".
 - [Sleep mode plan](docs/sleep-mode-plan.md): how the nap feature was designed and shipped, PR by PR.
