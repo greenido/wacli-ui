@@ -12,10 +12,11 @@ import { ApiClientError } from '../api/client.ts';
  * the primary transport. Store contention is not free: it is what the
  * STORE_LOCKED retry path exists to absorb.
  */
-export const POLL_HEALTH_MS = 20_000;
+export const POLL_HEALTH_MS = 30_000;
 export const POLL_CHATS_MS = 30_000;
 export const POLL_MESSAGES_MS = 30_000;
-export const POLL_SCHEDULED_MS = 15_000;
+/** The socket pushes schedule changes; this only catches what it misses. */
+export const POLL_SCHEDULED_MS = 60_000;
 /**
  * Calls reach neither the socket nor the change feed, so the open thread polls
  * for them — slowly, since a call row is news only once it has ended.
@@ -24,10 +25,11 @@ export const POLL_CALLS_MS = 60_000;
 /**
  * The activity log is served from Mission Control's own database rather than
  * through a wacli subprocess, so it costs no store contention and can be read
- * more often than the lists that do.
+ * more often than the lists that do. Polled only while its tab is open.
  */
-export const POLL_ACTIVITY_MS = 10_000;
-export const POLL_MODE_MS = 15_000;
+export const POLL_ACTIVITY_MS = 30_000;
+/** Changes only when the operator flips it, which refetches it at once. */
+export const POLL_MODE_MS = 60_000;
 /**
  * WAITING is worked out from the same message scan the chat rail reads, and
  * the server holds that scan for a few seconds, so polling at the rail's pace
