@@ -105,7 +105,8 @@ export const StatusStrip: React.FC<StatusStripProps> = ({ wsConnected, width = 2
     queryFn: ({ pageParam }) => api.getActivity({ before: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
-    refetchInterval: POLL_ACTIVITY_MS,
+    // Polled while the log is on screen; switching back refetches it if stale.
+    refetchInterval: activeTab === 'activity' ? POLL_ACTIVITY_MS : false,
   });
 
   const bookmarksQuery = useQuery({
