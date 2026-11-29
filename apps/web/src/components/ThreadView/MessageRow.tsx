@@ -184,9 +184,11 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
           />
         )}
 
-        {/* Hover Quick Actions Menu (FR-SR-7) */}
+        {/* Hover Quick Actions Menu (FR-SR-7). Anchored to the bubble's inner
+            edge so it grows towards the middle of the thread: pinned right on
+            a narrow incoming bubble, it ran off the thread's left edge. */}
         {!isPending && (
-          <div className="absolute -top-3.5 right-2 hidden group-hover:flex items-center gap-0.5 bg-mc-surface/95 backdrop-blur-sm border border-mc-border rounded px-1 py-0.5 shadow-md z-20">
+          <div className={`absolute -top-3.5 ${isMe ? 'right-2' : 'left-2'} hidden group-hover:flex items-center gap-0.5 bg-mc-surface/95 backdrop-blur-sm border border-mc-border rounded px-1 py-0.5 shadow-md z-20`}>
             {/* Reply */}
             <button
               onClick={() => onReply(msg)}

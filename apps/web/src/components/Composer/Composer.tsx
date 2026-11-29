@@ -404,7 +404,7 @@ export const Composer: React.FC = () => {
           <MessageSquareText size={16} />
         </button>
 
-        <div className="flex-1 min-h-[38px] relative">
+        <div className="flex-1 relative">
           {pickerOpen && (
             <TemplatePicker
               id={pickerId}
@@ -446,7 +446,7 @@ export const Composer: React.FC = () => {
             rows={1}
             dir={detectTextDirection(composerDraft)}
             placeholder={`Message ${selectedChat.name}... (Press Enter to send)`}
-            className="w-full bg-mc-bg border border-mc-border rounded p-2 text-xs text-mc-text placeholder-mc-textMuted/60 focus:outline-none focus:border-mc-accent resize-none font-sans max-h-32 text-start"
+            className="block w-full bg-mc-bg border border-mc-border rounded p-2 text-xs text-mc-text placeholder-mc-textMuted/60 focus:outline-none focus:border-mc-accent resize-none font-sans max-h-32 text-start"
           />
         </div>
 

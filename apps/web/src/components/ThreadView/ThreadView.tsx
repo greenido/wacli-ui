@@ -28,6 +28,7 @@ import { ThreadHeader } from './ThreadHeader.tsx';
 import { ScheduledBanner } from './ScheduledBanner.tsx';
 import { ArchiveBoundary } from './ArchiveBoundary.tsx';
 import { useThreadPages } from './useThreadPages.ts';
+import { collapseHdPhotoPairs } from '../../lib/hdPhotoPairs.ts';
 import { useThreadReactions } from './useThreadReactions.ts';
 import { useThreadCalls } from './useThreadCalls.ts';
 import type { UnifiedMessage } from '../../types.ts';
@@ -225,14 +226,23 @@ export const ThreadView: React.FC = () => {
 
   const loadedMessages = useMemo(() => flattenMessagePages(messagePages), [messagePages]);
 
-  const { messages, reactionsMap, reactionError, dismissReactionError, onReact: react } =
-    useThreadReactions(selectedChat?.jid ?? null, loadedMessages);
+  const {
+    messages: foldedMessages,
+    reactionsMap,
+    reactionError,
+    dismissReactionError,
+    onReact: react,
+  } = useThreadReactions(selectedChat?.jid ?? null, loadedMessages);
+
+  // A photo sent in HD arrives twice; the phone shows it once, and so do we.
+  const messages = useMemo(() => collapseHdPhotoPairs(foldedMessages), [foldedMessages]);
 
   // What a reply quotes, when it is loaded. Each entry is the same object as
   // the message itself, so a row's `quoted` prop only changes with the quote.
+  // Built before the HD copies go, so a reply to one still shows its photo.
   const messagesById = useMemo(
-    () => new Map(messages.map((msg) => [msg.msgId, msg])),
-    [messages]
+    () => new Map(foldedMessages.map((msg) => [msg.msgId, msg])),
+    [foldedMessages]
   );
 
   // Calls sit between the messages they came between.
