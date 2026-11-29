@@ -71,12 +71,19 @@ jobs:
           echo "TARBALL_PATH=$TARBALL_NAME" >> $GITHUB_ENV
           echo "Created tarball: $TARBALL_NAME"
 
+      # Trusted publishing: npm trades this job's GitHub OIDC token (the
+      # `id-token: write` permission above) for a short-lived publish
+      # credential, so there is no NPM_TOKEN to expire or trip over 2FA.
+      # It needs npm 11.5.1+, newer than the npm that ships with Node 22.
+      - name: Upgrade npm for trusted publishing
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: npm install -g npm@11
+
       - name: Publish to npm registry
         if: ${{ github.event.inputs.dry_run != 'true' }}
         run: |
+          npm --version
           npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Create GitHub Release
         if: ${{ github.event.inputs.dry_run != 'true' && github.ref_type == 'tag' }}
