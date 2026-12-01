@@ -11,10 +11,11 @@
  * same chat when it comes from the store instead. Keep them in step.
  */
 export function chatDisplayName(jid: string, name?: string | null): string {
-  const given = (name ?? '').trim();
-  if (given) return given;
-
   const local = jid.split('@')[0] ?? '';
+  const given = (name ?? '').trim();
+  // wacli's last resort for a chat it cannot name is the JID itself.
+  if (given && given !== jid && given !== local) return given;
+
   if (!jid.endsWith('@g.us')) return local;
 
   return local ? `Group ${local.slice(-6)}` : 'Unnamed group';

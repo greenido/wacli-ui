@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../index.js';
 import { getDb } from '../db/index.js';
@@ -85,6 +85,28 @@ describe('waiting routes', () => {
       snoozedUntil: null,
       message: { deliveryStatus: 'read', text: 'Did the engine run?' },
     });
+  });
+
+  it("names a non-contact by number, not by the operator's own name wacli stamped on the message", async () => {
+    const usual = execWacli.getMockImplementation()!;
+    onTestFinished(() => {
+      execWacli.mockImplementation(usual);
+    });
+    execWacli.mockImplementation(async (args: string[]) => {
+      const cmd = args.join(' ');
+      if (cmd.startsWith('contacts show')) {
+        if (args.includes(GRACE)) throw new Error('sql: no rows in result set');
+        return { jid: ADA, name: 'Ada Lovelace', alias: '', system_name: '' };
+      }
+      return usual(args);
+    });
+    archive.messages = [toAda, { ...toGrace, ChatName: 'Me' }];
+
+    const res = await request(app).get('/api/waiting');
+    const names = Object.fromEntries(
+      res.body.data.items.map((i: { chatJid: string; chatName: string }) => [i.chatJid, i.chatName])
+    );
+    expect(names).toEqual({ [ADA]: 'Ada Lovelace', [GRACE]: '15550100002' });
   });
 
   it('drops a chat once the reply is in the archive', async () => {

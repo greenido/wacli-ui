@@ -104,10 +104,11 @@ export function normalizeCoverage(raw: RawChatCoverage): ChatCoverage {
  * names the same chat when it is built from a message instead. Keep them in step.
  */
 export function chatDisplayName(jid: string, name?: string | null): string {
-  const given = (name ?? '').trim();
-  if (given) return given;
-
   const local = jid.split('@')[0] ?? '';
+  const given = (name ?? '').trim();
+  // wacli's last resort for a chat it cannot name is the JID itself.
+  if (given && given !== jid && given !== local) return given;
+
   if (!jid.endsWith('@g.us')) return local;
 
   return local ? `Group ${local.slice(-6)}` : 'Unnamed group';
@@ -132,9 +133,10 @@ export function normalizeChat(
   return {
     jid: raw.jid,
     kind,
-    // wacli often names a group's chat row after one of its members (see
-    // `fetchGroupNames`), so the group's own subject goes first when known.
-    name: chatDisplayName(raw.jid, groupSubject || raw.name),
+    // wacli often names a group's chat row after one of its members, or after
+    // the operator when they spoke last (see `fetchGroupNames`), so the group
+    // table decides whenever it has the group — even when its subject is ''.
+    name: chatDisplayName(raw.jid, groupSubject ?? raw.name),
     lastMessageTs: raw.last_message_ts ?? null,
     lastMessage: preview?.text ?? null,
     lastMessageFromMe: preview?.fromMe ?? false,
