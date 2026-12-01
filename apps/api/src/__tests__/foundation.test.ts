@@ -59,6 +59,8 @@ describe('Normalize utilities', () => {
     expect(chatDisplayName('120363111111111111@g.us', '   ')).toBe('Group 111111');
     expect(chatDisplayName('120363111111111111@g.us', null)).toBe('Group 111111');
     expect(chatDisplayName('@g.us')).toBe('Unnamed group');
+    // wacli's last resort for a chat it cannot name is the JID itself.
+    expect(chatDisplayName('120363111111111111@g.us', '120363111111111111@g.us')).toBe('Group 111111');
   });
 
   it('normalizes raw messages', () => {

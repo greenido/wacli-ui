@@ -10,6 +10,8 @@ import type { MissionControlEvent, UnifiedChat } from '../types.js';
 
 const OPS = '120363111111111111@g.us';
 const UNNAMED = '120363222222222222@g.us';
+/** A group left long ago: on record with no subject, its row named after the operator, who spoke last. */
+const LEFT = '120363333333333333@g.us';
 const BOB = '15550100002@s.whatsapp.net';
 
 /** A message Bob sent to the group, stamped the way wacli stamps it: with Bob's name. */
@@ -34,6 +36,7 @@ function wacli(args: string[]): unknown {
     return [
       { jid: OPS, kind: 'group', name: 'Bob', last_message_ts: '2026-09-01T10:00:00Z' },
       { jid: UNNAMED, kind: 'group', name: '', last_message_ts: '2026-09-01T09:00:00Z' },
+      { jid: LEFT, kind: 'group', name: 'Me', last_message_ts: '2026-08-01T09:00:00Z' },
       { jid: BOB, kind: 'dm', name: 'Bob', last_message_ts: '2026-09-01T08:00:00Z' },
     ];
   }
@@ -41,6 +44,7 @@ function wacli(args: string[]): unknown {
     return [
       { JID: OPS, Name: 'Ops Team' },
       { JID: UNNAMED, Name: '' },
+      { JID: LEFT, Name: '' },
     ];
   }
   if (cmd.startsWith('messages search') || cmd.startsWith('messages export')) {
@@ -93,6 +97,12 @@ describe('group names', () => {
 
     expect(nameOf(res.body.data, UNNAMED)).toBe('Group 222222');
     expect(nameOf(res.body.data, BOB)).toBe('Bob');
+  });
+
+  it("labels a group on record with no subject, rather than wearing the name of whoever spoke last", async () => {
+    const res = await request(app).get('/api/chats');
+
+    expect(nameOf(res.body.data, LEFT)).toBe('Group 333333');
   });
 
   it('asks for every group rather than the first fifty wacli returns by default', async () => {

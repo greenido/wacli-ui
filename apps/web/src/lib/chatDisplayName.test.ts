@@ -47,6 +47,11 @@ describe('chatDisplayName', () => {
     expect(chatDisplayName('120363111111111111@g.us')).toBe('Group 111111');
   });
 
+  it('treats the JID wacli falls back to as no name at all', () => {
+    expect(chatDisplayName('120363111111111111@g.us', '120363111111111111@g.us')).toBe('Group 111111');
+    expect(chatDisplayName('15551234567@s.whatsapp.net', '15551234567@s.whatsapp.net')).toBe('15551234567');
+  });
+
   it('has something to say even for a malformed group jid', () => {
     expect(chatDisplayName('@g.us', '')).toBe('Unnamed group');
   });

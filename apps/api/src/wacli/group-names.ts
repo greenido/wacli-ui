@@ -44,7 +44,8 @@ export function resetGroupNameCache(): void {
  * `ChatName` is read straight off that row.
  *
  * The group table is written only from group metadata, so its subject is never
- * a person. A group missing from it keeps wacli's name, as before.
+ * a person. A group on record with no subject maps to '' (it has none we
+ * know); a group missing from it keeps wacli's name, as before.
  */
 export async function fetchGroupNames(): Promise<ReadonlyMap<string, string>> {
   if (known && Date.now() < expiresAt) {
@@ -90,8 +91,9 @@ async function readGroupNames(): Promise<ReadonlyMap<string, string>> {
 
     const names = new Map<string, string>();
     for (const group of Array.isArray(raw) ? raw : []) {
-      const name = (group.Name ?? '').trim();
-      if (group.JID && name) names.set(group.JID, name);
+      // A group on record with no subject is kept, as '', so the rail knows
+      // wacli's chat-row name for it is not a subject either (see `normalizeChat`).
+      if (group.JID) names.set(group.JID, (group.Name ?? '').trim());
     }
 
     known = names;
