@@ -29,6 +29,7 @@ import { ScheduledBanner } from './ScheduledBanner.tsx';
 import { ArchiveBoundary } from './ArchiveBoundary.tsx';
 import { useThreadPages } from './useThreadPages.ts';
 import { collapseHdPhotoPairs } from '../../lib/hdPhotoPairs.ts';
+import { collapseBotPlaceholders } from '../../lib/botPlaceholders.ts';
 import { useThreadReactions } from './useThreadReactions.ts';
 import { useThreadCalls } from './useThreadCalls.ts';
 import type { UnifiedMessage } from '../../types.ts';
@@ -235,7 +236,12 @@ export const ThreadView: React.FC = () => {
   } = useThreadReactions(selectedChat?.jid ?? null, loadedMessages);
 
   // A photo sent in HD arrives twice; the phone shows it once, and so do we.
-  const messages = useMemo(() => collapseHdPhotoPairs(foldedMessages), [foldedMessages]);
+  // A bot reply wacli cannot read arrives as dozens of empty rows; one will do.
+  const selectedJidForFold = selectedChat?.jid;
+  const messages = useMemo(
+    () => collapseBotPlaceholders(selectedJidForFold, collapseHdPhotoPairs(foldedMessages)),
+    [selectedJidForFold, foldedMessages]
+  );
 
   // What a reply quotes, when it is loaded. Each entry is the same object as
   // the message itself, so a row's `quoted` prop only changes with the quote.

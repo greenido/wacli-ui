@@ -8,6 +8,7 @@ import { ReactionSummary } from './ReactionSummary.tsx';
 import { QuoteChip } from './QuoteChip.tsx';
 import { LinkifiedText } from './LinkifiedText.tsx';
 import { deliveryTitle } from '../../lib/deliveryStatus.ts';
+import { botPlaceholderLabel } from '../../lib/botPlaceholders.ts';
 import { canDeleteForMe, canEdit, canForward, type MessageActionKind } from '../../lib/messageActions.ts';
 import type { UnifiedMessage } from '../../types.ts';
 import type { ThreadReaction } from '../../lib/reactionFold.ts';
@@ -134,6 +135,13 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
           >
             {msg.revoked ? (
               <span className="italic text-mc-textMuted">This message was deleted.</span>
+            ) : msg.placeholderRun ? (
+              <span
+                className="italic text-mc-textMuted"
+                title="wacli stores Meta AI messages without their text (openclaw/wacli#591). Read them on your phone."
+              >
+                {botPlaceholderLabel(msg)}
+              </span>
             ) : (
               <LinkifiedText text={msg.displayText || msg.text} />
             )}

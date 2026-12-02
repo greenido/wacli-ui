@@ -63,6 +63,11 @@ export interface UnifiedMessage {
    * even when the archive never received the message it quotes.
    */
   quotedText?: string | null;
+  /**
+   * UI only, never from the server: set on an empty "(message)" row in a bot
+   * chat to how many such rows it stands for. See `lib/botPlaceholders.ts`.
+   */
+  placeholderRun?: number;
 }
 
 /** How a call ended, as far as the archive can tell. Mirrors `CallOutcome` in `apps/api/src/types.ts`. */
