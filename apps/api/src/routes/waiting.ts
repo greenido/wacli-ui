@@ -1,7 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { chatDisplayName } from '../wacli/normalize.js';
 import { fetchRecentMessages } from '../wacli/recent-messages.js';
-import { selfNamedDms } from '../wacli/dm-names.js';
 import { findWaiting, waitingStore, type WaitingStore } from '../wacli/waiting.js';
 import type { UnifiedMessage } from '../types.js';
 import { queryLimit } from './query.js';
@@ -54,10 +53,6 @@ export function createWaitingRouter(store: WaitingStore = waitingStore): Router 
       const marks = store.marksFor(candidates.map((m) => m.msgId));
       const now = new Date();
 
-      // Every row here is the operator's own message, so for a number that is
-      // not a contact wacli stamped it with the operator's own name.
-      const selfNamed = await selfNamedDms(candidates.map((m) => ({ jid: m.chatJid, name: m.chatName })));
-
       let snoozed = 0;
       const items: WaitingItem[] = [];
       for (const message of candidates) {
@@ -68,7 +63,7 @@ export function createWaitingRouter(store: WaitingStore = waitingStore): Router 
         }
         items.push({
           chatJid: message.chatJid,
-          chatName: chatDisplayName(message.chatJid, selfNamed.has(message.chatJid) ? '' : message.chatName),
+          chatName: chatDisplayName(message.chatJid, message.chatName),
           message,
           snoozedUntil: mark?.snoozedUntil ?? null,
         });
