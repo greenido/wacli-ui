@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useCallback, useRef, useState } from 'react';
-import { MessageSquare, Search, Pin, VolumeX, Archive, Plus, AlertOctagon, AlertTriangle, Tag, SlidersHorizontal, MoreHorizontal, Lock, Check } from 'lucide-react';
+import { MessageSquare, Search, Pin, VolumeX, Archive, Plus, AlertOctagon, AlertTriangle, Tag, SlidersHorizontal, MoreHorizontal, Lock, Check, CircleDashed } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiClientError } from '../../api/client.ts';
 import { chatWithUnreadCleared, hasPendingRead, markChatAsRead } from '../../lib/chatRead.ts';
@@ -237,14 +237,24 @@ export const ChatList: React.FC<ChatListProps> = ({ width = 320 }) => {
             <MessageSquare size={16} className="text-mc-accent" />
             <h1 className="font-semibold text-mc-text tracking-wide text-sm">CHATS</h1>
           </div>
-          <button
-            onClick={() => setActiveModal('new-chat')}
-            className="flex items-center gap-1 text-xs font-mono text-mc-accent hover:bg-mc-surfaceHover px-2 py-1 rounded border border-mc-border hover:border-mc-accent/50 transition-all"
-            title="Start new message"
-          >
-            <Plus size={13} />
-            <span>NEW</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setActiveModal('status')}
+              className="flex items-center gap-1 text-xs font-mono text-mc-accent hover:bg-mc-surfaceHover px-2 py-1 rounded border border-mc-border hover:border-mc-accent/50 transition-all"
+              title="Post a status update"
+            >
+              <CircleDashed size={13} />
+              <span>STATUS</span>
+            </button>
+            <button
+              onClick={() => setActiveModal('new-chat')}
+              className="flex items-center gap-1 text-xs font-mono text-mc-accent hover:bg-mc-surfaceHover px-2 py-1 rounded border border-mc-border hover:border-mc-accent/50 transition-all"
+              title="Start new message"
+            >
+              <Plus size={13} />
+              <span>NEW</span>
+            </button>
+          </div>
         </div>
 
         <div className="relative">

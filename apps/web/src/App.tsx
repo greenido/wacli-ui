@@ -10,6 +10,7 @@ import { StatusStrip } from './components/StatusStrip/StatusStrip.tsx';
 import { SendConfirmModal } from './components/SendConfirmModal/SendConfirmModal.tsx';
 import { SettingsModal } from './components/SettingsModal/SettingsModal.tsx';
 import { NewChatModal } from './components/NewChatModal/NewChatModal.tsx';
+import { StatusModal } from './components/StatusModal/StatusModal.tsx';
 import { ChatInfoModal } from './components/ChatInfoModal/ChatInfoModal.tsx';
 import { HelpModal } from './components/HelpModal/HelpModal.tsx';
 import { TagManagerModal } from './components/TagManagerModal/TagManagerModal.tsx';
@@ -129,6 +130,7 @@ export const App: React.FC = () => {
       <SendConfirmModal />
       <SettingsModal />
       <NewChatModal />
+      <StatusModal />
       <ChatInfoModal />
       <TagManagerModal />
       <TemplateManagerModal />

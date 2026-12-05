@@ -332,6 +332,13 @@ export const api = {
       body: formData,
     }),
 
+  /** A status update: `message`, `backgroundColor`, `font` and/or `file`, plus `confirm`. */
+  sendStatus: (formData: FormData) =>
+    request<{ sent: boolean; messageId?: string }>('/api/send/status', {
+      method: 'POST',
+      body: formData,
+    }),
+
   sendReact: (data: { to: string; id: string; reaction: string; sender?: string; confirm: boolean }) =>
     request<{ sent: boolean }>('/api/send/react', {
       method: 'POST',
