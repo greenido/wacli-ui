@@ -108,6 +108,7 @@ There's no `--host` flag, and that's on purpose. See [Security & privacy](#secur
 - **Pin, mute, archive, mark unread.** Hover a chat for its **⋯** menu, or press <kbd>P</kbd>, <kbd>M</kbd>, <kbd>A</kbd> or <kbd>U</kbd> on the open one. Mute asks how long (8 hours, a week, or forever, the same choices your phone gives you). These sync to every linked device, so they count as live changes: safe mode blocks them, but they skip the confirmation step, because undoing one is the same click again.
 - A filter box for names and JIDs, debounced so a word costs one query instead of one per letter.
 - **+** starts a new chat with a saved contact or a phone number.
+- **STATUS** posts a WhatsApp status: text on one of eight backgrounds with a font of your choice, or a photo or video with a caption. A preview shows roughly what your contacts will see (your phone draws the real fonts). It asks once more before posting, because a status goes to everyone your phone's status privacy allows, not just one chat. With wacli 0.27+ it goes through the running sync; older wacli pauses sync for a moment instead.
 
 **Center: the conversation.**
 - The full thread, with group sender names, system notices, edits and deletions.
@@ -132,7 +133,7 @@ Drag either splitter to resize a rail, and double-click it to snap back. The wid
 
 - **Read-only on first run.** A fresh install can't send, reply, react, pin, mute, archive, set an alias, backfill history or fire a scheduled message. It won't even send read receipts. You unlock live sends when you're ready.
 - **Your choice sticks.** Safe mode is a first-run default, not a nag. Unlock it once and it stays unlocked across restarts. Nothing but you ever changes it.
-- **Read-back before anything leaves.** Texts, files, replies, Send Later, edits, deletes and forwards all stop at a confirmation step that shows the recipient JID, the exact payload, and the message you're replying to (or changing). Reactions skip it (it's one emoji, and you just picked it), but safe mode still blocks them.
+- **Read-back before anything leaves.** Texts, files, replies, Send Later, edits, deletes and forwards all stop at a confirmation step that shows the recipient JID, the exact payload, and the message you're replying to (or changing). Status posts get their own last "are you sure", naming who will see it. Reactions skip it (it's one emoji, and you just picked it), but safe mode still blocks them.
 - **`Cmd+Shift+L` asks first.** Unlocking is the one guardrail a stray key chord could drop, so the shortcut opens a confirmation instead of flipping the switch.
 - **Belt and suspenders.** In safe mode, every wacli command runs with `WACLI_READONLY=1`, so even a request that somehow slipped past the API's lock would run into wacli's.
 - **Drafts stay in their lane.** Switching chats can never carry a draft, an attachment, or a reply aimed at one thread into another.
@@ -179,7 +180,7 @@ Drag either splitter to resize a rail, and double-click it to snap back. The wid
   - change the rail filter, or type in its box;
   - search, or open New chat or Chat info;
   - load older messages, export, or request older history from your phone;
-  - send, reply or react;
+  - send, reply, react or post a status;
   - edit, delete or forward a message;
   - pin, mute, archive or mark a chat unread;
   - reload the page, or open another tab.
@@ -404,6 +405,7 @@ The UI is just a client of a small local API, so you can script against it too. 
 | `POST` | `/api/templates/:id/use` | Record that a quick reply was used, which moves it to the top |
 | `POST` | `/api/send/text` | Send a text or a reply (`{ to, message, replyTo?, confirm: true }`) |
 | `POST` | `/api/send/file` | Send a file (`multipart/form-data`: `file`, `to`, `caption?`, `replyTo?`, `confirm`) |
+| `POST` | `/api/send/status` | Post a status (`multipart/form-data` or JSON: `message?`, `backgroundColor?` (`#RRGGBB`), `font?`, `file?` (photo or video), `confirm`) |
 | `POST` | `/api/send/react` | React with an emoji (`{ to, id, reaction, sender?, confirm: true }`) |
 | `POST` | `/api/messages/edit` | Edit one of your texts within 20 minutes (`{ chat, id, message, confirm: true }`). WhatsApp's own refusals come back as `409` |
 | `POST` | `/api/messages/delete` | Delete a message (`{ chat, id, forEveryone, confirm: true }`): `true` unsends your own, `false` removes it from your devices only |

@@ -29,6 +29,19 @@ const upload = multer({
   },
 });
 
+/** What `wacli send status --background-color` takes. */
+const STATUS_BACKGROUND = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+/**
+ * The text-status fonts WhatsApp defines (whatsmeow's
+ * ExtendedTextMessage_FontType). wacli passes `--font` straight into that enum
+ * without checking it, so anything else would post a status no phone can draw.
+ */
+const STATUS_FONTS = new Set([0, 1, 2, 6, 7, 8, 9, 10]);
+
+/** Statuses are photos and videos; documents and audio go to chats. */
+const STATUS_MEDIA_MIME = /^(?:image|video)\/[\w.+-]+$/;
+
 function requireMutationPermission(req: Request, res: Response, next: NextFunction): void {
   // Read-only global mode check
   if (modeManager.isReadOnly()) {
@@ -254,6 +267,98 @@ export function createSendRouter(processManager: WacliProcessManager): Router {
             // ignore cleanup error
           }
         }
+      }
+    }
+  );
+
+  // POST /api/send/status
+  // A status update: text on a background colour, or a photo or video with an
+  // optional caption. WhatsApp shows it to whoever the phone's status privacy
+  // allows. wacli 0.27+ hands it to the running sync like any other send; an
+  // older one pauses the daemon for it. Gated before multer, like /send/file.
+  router.post(
+    '/send/status',
+    requireMutationPermission,
+    upload.single('file'),
+    async (req: Request, res: Response, next: NextFunction) => {
+      const file = req.file;
+      const discardUpload = () => {
+        if (file?.path && fs.existsSync(file.path)) {
+          try {
+            fs.unlinkSync(file.path);
+          } catch {
+            // ignore cleanup error
+          }
+        }
+      };
+      const refuse = (error: string) => {
+        discardUpload();
+        res.status(400).json({ success: false, data: null, error });
+      };
+
+      const { message, backgroundColor, font, confirm } = req.body as {
+        message?: string;
+        backgroundColor?: string;
+        font?: string | number;
+        confirm?: string | boolean;
+      };
+      const text = typeof message === 'string' ? message.trim() : '';
+
+      if (confirm !== true && confirm !== 'true') {
+        refuse('Explicit "confirm: true" parameter required in request body.');
+        return;
+      }
+      if (!file && !text) {
+        refuse('A status needs "message" text or a "file".');
+        return;
+      }
+      if (file && !STATUS_MEDIA_MIME.test(file.mimetype)) {
+        refuse('A status can carry a photo or a video only.');
+        return;
+      }
+      if (!file && backgroundColor && !STATUS_BACKGROUND.test(backgroundColor)) {
+        refuse('"backgroundColor" must look like #RRGGBB or #AARRGGBB.');
+        return;
+      }
+      const fontNumber = font === undefined || font === '' ? undefined : Number(font);
+      if (!file && fontNumber !== undefined && !STATUS_FONTS.has(fontNumber)) {
+        refuse(`"font" must be one of ${[...STATUS_FONTS].join(', ')}.`);
+        return;
+      }
+
+      try {
+        const args = ['send', 'status'];
+        if (text) args.push('--message', text);
+        if (file) {
+          // The upload has no extension to detect from; the browser's type does.
+          args.push('--file', file.path, '--mime', file.mimetype);
+        } else {
+          if (backgroundColor) args.push('--background-color', backgroundColor);
+          if (fontNumber !== undefined) args.push('--font', String(fontNumber));
+        }
+
+        logger.info('send', 'Dispatching status', {
+          kind: file ? 'media' : 'text',
+          bytes: file?.size,
+        });
+
+        const result = await processManager.runDelegated((lock, handedOver) =>
+          execWacli<Record<string, unknown>>([...args, ...postSendWaitArgs(handedOver)], {
+            allowMutation: true,
+            timeoutMs: file ? 120000 : 60000,
+            ...lock,
+          })
+        );
+
+        res.json({
+          success: true,
+          data: { sent: true, messageId: sentMessageIdFrom(result), details: result },
+          error: null,
+        });
+      } catch (err) {
+        next(err);
+      } finally {
+        discardUpload();
       }
     }
   );

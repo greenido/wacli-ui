@@ -8,6 +8,7 @@ export type ActiveModal =
   | 'send-confirm'
   | 'settings'
   | 'new-chat'
+  | 'status'
   | 'chat-info'
   | 'tag-manager'
   | 'templates'

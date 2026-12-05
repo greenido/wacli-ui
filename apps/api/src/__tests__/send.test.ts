@@ -412,3 +412,95 @@ describe('Scheduling a file', () => {
     expect(fs.existsSync(filePath)).toBe(false);
   });
 });
+
+describe('Posting a status', () => {
+  const pm = new WacliProcessManager({ apiPort: 3002 });
+  const app = createApp(pm);
+
+  beforeEach(() => {
+    modeManager.setReadOnly(false);
+    execWacliMock.mockReset();
+    execWacliMock.mockResolvedValue({ sent: true, to: 'status@broadcast', id: '3EB0STATUS' });
+  });
+
+  /** The wacli args of the one send, without the post-send-wait the route appends. */
+  function sentArgs(): string[] {
+    expect(execWacliMock).toHaveBeenCalledTimes(1);
+    const args = execWacliMock.mock.calls[0][0] as string[];
+    return args.slice(0, args.indexOf('--post-send-wait'));
+  }
+
+  it('is refused in safe read-only mode without running wacli (403)', async () => {
+    modeManager.setReadOnly(true);
+    const res = await request(app).post('/api/send/status').send({ message: 'Hello', confirm: true });
+    expect(res.status).toBe(403);
+    expect(execWacliMock).not.toHaveBeenCalled();
+  });
+
+  it('needs confirm: true (400)', async () => {
+    const res = await request(app).post('/api/send/status').send({ message: 'Hello' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('confirm: true');
+    expect(execWacliMock).not.toHaveBeenCalled();
+  });
+
+  it('needs text or a file (400)', async () => {
+    const res = await request(app).post('/api/send/status').send({ message: '   ', confirm: true });
+    expect(res.status).toBe(400);
+    expect(execWacliMock).not.toHaveBeenCalled();
+  });
+
+  it('posts a text status with its colour and font', async () => {
+    const res = await request(app)
+      .post('/api/send/status')
+      .send({ message: ' Engine runs! ', backgroundColor: '#FF6B4A', font: 6, confirm: true });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ sent: true, messageId: '3EB0STATUS' });
+    expect(sentArgs()).toEqual([
+      'send', 'status', '--message', 'Engine runs!', '--background-color', '#FF6B4A', '--font', '6',
+    ]);
+  });
+
+  it('refuses a colour or font wacli would pass to WhatsApp unchecked (400)', async () => {
+    for (const body of [
+      { message: 'Hi', backgroundColor: 'red', confirm: true },
+      { message: 'Hi', backgroundColor: '#FF6B4A;rm', confirm: true },
+      { message: 'Hi', font: 3, confirm: true },
+      { message: 'Hi', font: 'bold', confirm: true },
+    ]) {
+      const res = await request(app).post('/api/send/status').send(body);
+      expect(res.status).toBe(400);
+    }
+    expect(execWacliMock).not.toHaveBeenCalled();
+  });
+
+  it('posts a photo with its caption and type, then deletes the upload', async () => {
+    const before = fs.readdirSync(uploadDir);
+    const res = await request(app)
+      .post('/api/send/status')
+      .field('message', 'Sunset')
+      .field('confirm', 'true')
+      .attach('file', Buffer.from([0xff, 0xd8, 0xff, 0xe0]), { filename: 'sunset.jpg', contentType: 'image/jpeg' });
+
+    expect(res.status).toBe(200);
+    const args = sentArgs();
+    expect(args.slice(0, 4)).toEqual(['send', 'status', '--message', 'Sunset']);
+    expect(args[4]).toBe('--file');
+    expect(path.dirname(args[5])).toBe(path.resolve(uploadDir));
+    expect(args.slice(6)).toEqual(['--mime', 'image/jpeg']);
+    expect(fs.readdirSync(uploadDir)).toEqual(before);
+  });
+
+  it('refuses a file that is not a photo or video, and deletes it (400)', async () => {
+    const before = fs.readdirSync(uploadDir);
+    const res = await request(app)
+      .post('/api/send/status')
+      .field('confirm', 'true')
+      .attach('file', Buffer.from('%PDF-1.7 private'), { filename: 'private.pdf', contentType: 'application/pdf' });
+
+    expect(res.status).toBe(400);
+    expect(fs.readdirSync(uploadDir)).toEqual(before);
+    expect(execWacliMock).not.toHaveBeenCalled();
+  });
+});
