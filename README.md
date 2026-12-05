@@ -68,7 +68,9 @@ Your phone has a six-inch screen and a keyboard made of glass. Your desk has a b
    wacli auth                        # scan the QR code from WhatsApp > Linked devices
    ```
 
-   The newest wacli (0.22 or later) works best: it lets Mission Control hand sends and read receipts to the running sync daemon, stop a read receipt at the last message you actually saw, and ask your phone for media WhatsApp has thrown away. Anything from 0.18.2 hands sends over too. Older versions still work; Mission Control just pauses the daemon for each send, and skips whatever the binary can't do.
+   The newest wacli (0.27 or later) works best. It names a chat after the person in it, not after you, even when you wrote first to someone who isn't a contact. It also posts statuses through the running sync daemon, and keeps the edits contacts make in one-to-one chats. From 0.22 on, Mission Control hands sends and read receipts to that daemon, stops a read receipt at the last message you actually saw, and asks your phone for media WhatsApp has thrown away. 0.18.2 already hands sends over. Older versions still work: Mission Control pauses the daemon for each send and skips whatever the binary can't do. On anything before 0.27, a chat you started with someone who isn't a contact may show your own name as its title.
+
+   Upgraded wacli? Restart Mission Control so the sync daemon runs the new binary too.
 
 **Then launch:**
 
