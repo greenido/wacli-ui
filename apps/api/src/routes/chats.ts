@@ -6,7 +6,6 @@ import type { WacliProcessManager } from '../wacli/process-manager.js';
 import { messagePreviewText, normalizeChat } from '../wacli/normalize.js';
 import { fetchRecentMessages, RECENT_SCAN_LIMIT, resetRecentMessages } from '../wacli/recent-messages.js';
 import { fetchGroupNames } from '../wacli/group-names.js';
-import { resetDmNameCache, withoutSelfNamedDms } from '../wacli/dm-names.js';
 import { logger } from '../logger.js';
 import type { ChatPreview } from '../wacli/normalize.js';
 import type { RawChat, UnifiedChat, UnifiedMessage } from '../types.js';
@@ -114,7 +113,6 @@ const CHAT_STATE_TIMEOUT_MS = 10_000;
 /** Test seam: the scan is cached module state, so suites must be able to clear it. */
 export function resetChatPreviewCache(): void {
   resetRecentMessages();
-  resetDmNameCache();
 }
 
 /**
@@ -189,11 +187,8 @@ export function createChatsRouter(processManager: WacliProcessManager): Router {
       else if (unread === 'false') args.push('--no-unread');
 
       const raw = await execWacli<RawChat[]>(args);
-      const [previews, groupNames, rows] = await Promise.all([
-        fetchChatPreviews(),
-        fetchGroupNames(),
-        withoutSelfNamedDms(Array.isArray(raw) ? raw : []),
-      ]);
+      const rows = Array.isArray(raw) ? raw : [];
+      const [previews, groupNames] = await Promise.all([fetchChatPreviews(), fetchGroupNames()]);
       const chats: UnifiedChat[] = rows.map((rawChat) =>
         normalizeChat(rawChat, previews.get(rawChat.jid), groupNames.get(rawChat.jid))
       );
