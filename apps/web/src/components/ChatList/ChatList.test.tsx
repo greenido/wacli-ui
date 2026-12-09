@@ -1,12 +1,12 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act, waitFor } from '@testing-library/react';
+import { render, screen, act, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ChatList } from './ChatList.tsx';
 import { useAppStore } from '../../store/appStore.ts';
 import { flushPendingReads } from '../../lib/chatRead.ts';
-import type { SleepState, UnifiedChat } from '../../types.ts';
+import type { SleepState, UnifiedChat, WhatsAppList } from '../../types.ts';
 
 const getHealth = vi.hoisted(() => vi.fn());
 // Health waits to hear the app is awake before it asks; these tests are awake.
@@ -18,9 +18,10 @@ const getTags = vi.hoisted(() => vi.fn());
 const markChatRead = vi.hoisted(() => vi.fn());
 const getMode = vi.hoisted(() => vi.fn(async () => ({ readOnly: false })));
 const setChatState = vi.hoisted(() => vi.fn());
+const getWhatsAppLists = vi.hoisted(() => vi.fn(async () => ({ supported: false, lists: [] as WhatsAppList[] })));
 
 vi.mock('../../api/client.ts', () => ({
-  api: { getHealth, getSleep, getChats, getTags, markChatRead, getMode, setChatState },
+  api: { getHealth, getSleep, getChats, getTags, markChatRead, getMode, setChatState, getWhatsAppLists },
   ApiClientError: class extends Error {},
 }));
 
@@ -493,5 +494,47 @@ describe('ChatList chat actions', () => {
 
     expect(screen.getByRole('menuitem', { name: /Pin chat/ })).toBeDisabled();
     expect(screen.getByRole('menu')).toHaveTextContent('Safe mode is on');
+  });
+});
+
+describe('ChatList WhatsApp Lists', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getHealth.mockResolvedValue({ wacliInstalled: true, wacliWorking: true, processState: 'running', statusSummary: 'ok' });
+    getChats.mockResolvedValue([ALICE, BOB]);
+    getTags.mockResolvedValue({ tags: ['work'], byJid: { 'bob@s.whatsapp.net': ['work'] } });
+    getWhatsAppLists.mockResolvedValue({
+      supported: true,
+      lists: [{ id: '4', name: 'Work', color: 1, chatJids: ['alice@s.whatsapp.net'] }],
+    });
+    useAppStore.setState({ selectedChat: null, chatFilter: 'all', tagFilter: null, listFilter: null, searchQuery: '' });
+  });
+
+  afterEach(() => {
+    useAppStore.setState({ selectedChat: null, chatFilter: 'all', tagFilter: null, listFilter: null, searchQuery: '' });
+  });
+
+  it('shows a List apart from a tag of the same name, and narrows the rail to its chats', async () => {
+    const user = userEvent.setup();
+    renderList();
+
+    const lists = await screen.findByLabelText('WhatsApp Lists');
+    const listChip = within(lists).getByRole('button', { name: 'Work' });
+    // The tag "work" is still its own chip, outside the Lists row.
+    expect(screen.getByRole('button', { name: 'work' })).not.toBe(listChip);
+
+    await user.click(listChip);
+
+    expect(listChip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Alice')).toBeInTheDocument();
+    expect(screen.queryByText('Bob')).not.toBeInTheDocument();
+  });
+
+  it('shows no Lists row on a wacli without them', async () => {
+    getWhatsAppLists.mockResolvedValue({ supported: false, lists: [] });
+    renderList();
+
+    expect(await screen.findByText('Alice')).toBeInTheDocument();
+    expect(screen.queryByLabelText('WhatsApp Lists')).not.toBeInTheDocument();
   });
 });

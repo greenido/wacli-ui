@@ -16,6 +16,7 @@ import { WacliProcessManager } from '../wacli/process-manager.js';
 import { TransportHealthProbe, TRANSPORT_PROBE_TTL_MS } from '../wacli/transport-health.js';
 import { mediaDownloads } from '../wacli/media-downloads.js';
 import { attachMentions, mentionTokens, resetMentionCache } from '../wacli/mentions.js';
+import { resetWhatsAppListsCache } from '../wacli/whatsapp-lists.js';
 import type { UnifiedMessage } from '../types.js';
 
 const CHAT = '15550100001@s.whatsapp.net';
@@ -453,6 +454,56 @@ describe('POST /api/send/contact', () => {
     installed('0.27.0');
     const res = await request(app).post('/api/send/contact').send(card);
     expect(res.status).toBe(501);
+    expect(execWacliMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/lists', () => {
+  const app = createApp(new WacliProcessManager({ apiPort: 3002 }));
+
+  beforeEach(() => resetWhatsAppListsCache());
+
+  it('returns custom Lists with their chats, and leaves out built-ins and messages', async () => {
+    execWacliMock.mockImplementation(async (args: string[]) => {
+      if (args.join(' ') === 'labels list') {
+        return {
+          coverage: 'observed_partial',
+          labels: [
+            { id: '1', name: '‎Unread', type: 'UNREAD', active: true },
+            { id: '4', name: 'Close', color: 2, type: 'CUSTOM', active: true },
+            { id: '5', name: 'Gone', type: 'CUSTOM', active: true, deleted: true },
+          ],
+        };
+      }
+      if (args.join(' ') === 'labels show --id 4') {
+        return {
+          associations: [
+            { chat_jid: CHAT },
+            { chat_jid: CHAT },
+            { chat_jid: '120363000000000001@g.us' },
+            { chat_jid: CHAT, message_id: '3EB0MSG' },
+          ],
+        };
+      }
+      throw new Error(`unexpected ${args.join(' ')}`);
+    });
+
+    const res = await request(app).get('/api/lists');
+
+    expect(res.body.data).toEqual({
+      supported: true,
+      lists: [{ id: '4', name: 'Close', color: 2, chatJids: [CHAT, '120363000000000001@g.us'] }],
+    });
+
+    execWacliMock.mockClear();
+    await request(app).get('/api/lists');
+    expect(execWacliMock).not.toHaveBeenCalled();
+  });
+
+  it('says unsupported, and runs nothing, before 0.28', async () => {
+    installed('0.27.0');
+    const res = await request(app).get('/api/lists');
+    expect(res.body.data).toEqual({ supported: false, lists: [] });
     expect(execWacliMock).not.toHaveBeenCalled();
   });
 });

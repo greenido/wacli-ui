@@ -30,6 +30,8 @@ const SINCE = {
   editMentions: [0, 28, 0],
   /** `send contact`, a native contact card. */
   sendContact: [0, 28, 0],
+  /** `labels list` and `labels show`, the operator's WhatsApp Lists. */
+  whatsappLists: [0, 28, 0],
 } as const satisfies Record<WacliCapability, readonly [number, number, number]>;
 
 // The names live in types.ts, which the web app mirrors; `satisfies` above

@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useCallback, useRef, useState } from 'react';
-import { MessageSquare, Search, Pin, VolumeX, Archive, Plus, AlertOctagon, AlertTriangle, Tag, SlidersHorizontal, MoreHorizontal, Lock, Check, CircleDashed } from 'lucide-react';
+import { MessageSquare, Search, Pin, VolumeX, Archive, Plus, AlertOctagon, AlertTriangle, Tag, SlidersHorizontal, MoreHorizontal, Lock, Check, CircleDashed, ListChecks } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiClientError } from '../../api/client.ts';
 import { chatWithUnreadCleared, hasPendingRead, markChatAsRead } from '../../lib/chatRead.ts';
@@ -32,6 +32,8 @@ export const ChatList: React.FC<ChatListProps> = ({ width = 320 }) => {
   const setChatFilter = useAppStore((s) => s.setChatFilter);
   const tagFilter = useAppStore((s) => s.tagFilter);
   const setTagFilter = useAppStore((s) => s.setTagFilter);
+  const listFilter = useAppStore((s) => s.listFilter);
+  const setListFilter = useAppStore((s) => s.setListFilter);
   const presenceMap = useAppStore((s) => s.presenceMap);
   const changeFeedLive = useAppStore((s) => s.changeFeedLive);
   const setActiveModal = useAppStore((s) => s.setActiveModal);
@@ -78,6 +80,19 @@ export const ChatList: React.FC<ChatListProps> = ({ width = 320 }) => {
 
   const availableTags = tagData?.tags ?? [];
 
+  // WhatsApp Lists come from the phone through wacli, so they wait for wacli
+  // like any read. They change rarely; the server caches them for a minute.
+  const { data: listData } = useQuery({
+    queryKey: ['whatsapp-lists'],
+    queryFn: () => api.getWhatsAppLists(),
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+    ...readQueryOpts,
+  });
+  const whatsappLists = listData?.lists ?? [];
+  // A List picked before it vanished from the phone narrows nothing.
+  const activeList = whatsappLists.find((l) => l.id === listFilter) ?? null;
+
   const filteredChats = useMemo(() => {
     // Read the map inside the callback: `?? {}` outside would mint a new object
     // every render and defeat the memo.
@@ -85,6 +100,7 @@ export const ChatList: React.FC<ChatListProps> = ({ width = 320 }) => {
 
     return chats.filter((c) => {
       if (tagFilter && !(tagsByJid[c.jid] ?? []).includes(tagFilter)) return false;
+      if (activeList && !activeList.chatJids.includes(c.jid)) return false;
       if (chatFilter === 'all') return !c.archived;
       if (chatFilter === 'unread') return c.unread || c.unreadCount > 0;
       if (chatFilter === 'pinned') return c.pinned;
@@ -92,7 +108,7 @@ export const ChatList: React.FC<ChatListProps> = ({ width = 320 }) => {
       if (chatFilter === 'muted') return isChatMuted(c);
       return true;
     });
-  }, [chats, chatFilter, tagFilter, tagData]);
+  }, [chats, chatFilter, tagFilter, tagData, activeList]);
 
   const handleSelectChat = useCallback((chat: UnifiedChat, focusIntent: ChatFocusIntent = 'composer') => {
     const chatToSelect = chatWithUnreadCleared(chat);
@@ -326,6 +342,41 @@ export const ChatList: React.FC<ChatListProps> = ({ width = 320 }) => {
             >
               <SlidersHorizontal size={11} />
             </button>
+          </div>
+        )}
+
+        {/* The phone's own Lists, beside the tags but never mixed with them:
+            these are read only, and a List and a tag may share a name. */}
+        {whatsappLists.length > 0 && (
+          <div className="flex gap-1 items-center text-[11px] font-mono" aria-label="WhatsApp Lists">
+            <span title="WhatsApp Lists, from your phone (edit them there)" className="shrink-0 flex">
+              <ListChecks size={11} className="text-mc-textMuted" />
+            </span>
+            <div className="flex gap-1 items-center flex-1 min-w-0 overflow-x-auto no-scrollbar">
+              {whatsappLists.map((list) => {
+                const isActive = activeList?.id === list.id;
+                return (
+                  <button
+                    key={list.id}
+                    onClick={() => setListFilter(isActive ? null : list.id)}
+                    aria-pressed={isActive}
+                    title={`WhatsApp List "${list.name}" (${list.chatJids.length} chats). Edit it on your phone.`}
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full shrink-0 transition-colors border ${
+                      isActive
+                        ? 'bg-mc-live/15 text-mc-live border-mc-live/40 font-semibold'
+                        : 'text-mc-textMuted hover:text-mc-text border-mc-border/60 hover:bg-mc-surfaceHover'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: `hsl(${(list.color * 47) % 360} 60% 55%)` }}
+                    />
+                    {list.name}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

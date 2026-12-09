@@ -251,7 +251,8 @@ export type WacliCapability =
   | 'largeMediaDownload'
   | 'mentionNames'
   | 'editMentions'
-  | 'sendContact';
+  | 'sendContact'
+  | 'whatsappLists';
 
 export interface ScheduledMessage {
   id: string;
@@ -377,4 +378,17 @@ export interface QuickReplyTemplate {
   createdAt: string;
   updatedAt: string;
   lastUsedAt: string | null;
+}
+
+/**
+ * One of the operator's own WhatsApp Lists, as wacli 0.28+ has seen it. Read
+ * only: Lists are edited on the phone.
+ */
+export interface WhatsAppList {
+  id: string;
+  name: string;
+  /** WhatsApp's colour index for the List. */
+  color: number;
+  /** The chats in it. */
+  chatJids: string[];
 }
