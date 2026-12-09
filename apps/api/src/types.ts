@@ -143,13 +143,55 @@ export interface MissionControlStatus {
     | 'error'
     | 'daemon_error'
     | 'sync_starting'
-    | 'store_locked_external';
+    | 'store_locked_external'
+    | 'sync_unresponsive';
   statusMessage: string | null;
   storeLockHeld: boolean;
   storeLockHolderPid: number | null;
   /** Set when a newer wacli release exists than the installed one; see update-check.ts. */
   wacliUpdate: { latestVersion: string; releaseUrl: string; upgradeCommand: string | null } | null;
+  /**
+   * The running daemon's own WhatsApp connection, probed with `wacli sync
+   * health` (0.28+). Null when there is nothing to probe or no way to.
+   */
+  syncTransport: SyncTransportHealth | null;
+  /** What the installed wacli can do that older ones cannot; see capabilities.ts. */
+  wacliCapabilities: Record<WacliCapability, boolean>;
 }
+
+/** An earlier version of an edited message, as wacli 0.28+ keeps it. */
+export interface MessageRevision {
+  /** wacli's own counter; higher is newer. */
+  revision: number;
+  /** When this version was written, ISO 8601. */
+  writtenAt: string | null;
+  /** When an edit replaced it, ISO 8601. */
+  replacedAt: string | null;
+  text: string;
+  mediaCaption: string;
+  /** wacli keeps the first 16 KiB of a version; longer ones are cut. */
+  truncated: boolean;
+}
+
+export interface SyncTransportHealth {
+  /** False only after the probe failed more than once in a row. */
+  healthy: boolean;
+  /** When the probe ran, ISO 8601. */
+  checkedAt: string;
+  /** wacli's counter for the daemon's connection; it changes on every reconnect. */
+  connectionGeneration: number | null;
+  /** The latest probe's failure, if it failed. */
+  error: string | null;
+}
+
+export type WacliCapability =
+  | 'readBoundary'
+  | 'phoneMediaRecovery'
+  | 'changeFeed'
+  | 'syncHealth'
+  | 'editHistory'
+  | 'backfillBefore'
+  | 'largeMediaDownload';
 
 export interface ScheduledMessage {
   id: string;

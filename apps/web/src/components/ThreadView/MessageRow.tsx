@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Reply, Smile, Check, CheckCheck, Clock, Copy, Star, Bookmark, Forward, Pencil, Trash2 } from 'lucide-react';
+import { Reply, Smile, Check, CheckCheck, Clock, Copy, Star, Bookmark, Forward, Pencil, Trash2, History } from 'lucide-react';
 import { detectTextDirection } from '../../lib/textDirection.ts';
 import { fullTimestamp } from '../../lib/messageDates.ts';
 import { MediaViewer } from './MediaViewer.tsx';
@@ -9,7 +9,13 @@ import { QuoteChip } from './QuoteChip.tsx';
 import { LinkifiedText } from './LinkifiedText.tsx';
 import { deliveryTitle } from '../../lib/deliveryStatus.ts';
 import { botPlaceholderLabel } from '../../lib/botPlaceholders.ts';
-import { canDeleteForMe, canEdit, canForward, type MessageActionKind } from '../../lib/messageActions.ts';
+import {
+  canDeleteForMe,
+  canEdit,
+  canFillGapBefore,
+  canForward,
+  type MessageActionKind,
+} from '../../lib/messageActions.ts';
 import type { UnifiedMessage } from '../../types.ts';
 import type { ThreadReaction } from '../../lib/reactionFold.ts';
 
@@ -36,6 +42,10 @@ interface MessageRowProps {
   onJumpToMessage: (msgId: string, at: string) => void;
   /** Opens the edit, delete or forward dialog for this message. */
   onMessageAction: (msg: UnifiedMessage, kind: MessageActionKind) => void;
+  /** The installed wacli keeps earlier versions of edited messages (0.28+). */
+  canShowEdits: boolean;
+  /** The installed wacli can ask the phone for what came just before a message (0.28+). */
+  canFillGap: boolean;
 }
 
 /**
@@ -62,6 +72,8 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
   onReact,
   onJumpToMessage,
   onMessageAction,
+  canShowEdits,
+  canFillGap,
 }) {
   const isMe = msg.fromMe;
   // Still on its way out, under a local id WhatsApp has never seen: a reply,
@@ -160,7 +172,19 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
               <Bookmark size={11} className="fill-mc-accent text-mc-accent" />
             </span>
           )}
-          {msg.edited && <span className="italic">edited</span>}
+          {msg.edited &&
+            (canShowEdits ? (
+              <button
+                type="button"
+                onClick={() => onMessageAction(msg, 'history')}
+                className="italic hover:text-mc-accent hover:underline"
+                title="Show what it said before"
+              >
+                edited
+              </button>
+            ) : (
+              <span className="italic">edited</span>
+            ))}
           {/* The time alone, with the date a hover away: the day dividers say
               which day a run of bubbles belongs to. */}
           <time dateTime={msg.ts} title={fullTimestamp(msg.ts)}>
@@ -264,6 +288,15 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
                 title="Edit (within 20 minutes of sending)"
               >
                 <Pencil size={12} />
+              </button>
+            )}
+            {canFillGap && canFillGapBefore(msg) && (
+              <button
+                onClick={() => onMessageAction(msg, 'fill-gap')}
+                className="p-1 text-mc-textMuted hover:text-mc-accent hover:bg-mc-surfaceHover rounded transition-colors"
+                title="Missing messages above this one? Ask your phone for them"
+              >
+                <History size={12} />
               </button>
             )}
             {canDeleteForMe(msg) && (

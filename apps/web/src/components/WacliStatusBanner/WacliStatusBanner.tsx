@@ -47,6 +47,18 @@ export const WacliStatusBanner: React.FC = () => {
     await queryClient.invalidateQueries({ queryKey: ['chats'] });
   };
 
+  // A dead connection under a live daemon is fixed by a new connection.
+  const [isRestarting, setIsRestarting] = useState(false);
+  const handleRestartSync = async () => {
+    setIsRestarting(true);
+    try {
+      await api.restartDaemon().catch(() => {});
+      await queryClient.invalidateQueries({ queryKey: ['health'] });
+    } finally {
+      setIsRestarting(false);
+    }
+  };
+
   const handleCopy = (cmd: string) => {
     navigator.clipboard.writeText(cmd).catch(() => {});
     setCopiedCmd(cmd);
@@ -96,6 +108,7 @@ export const WacliStatusBanner: React.FC = () => {
 
   const isSyncStarting = health?.statusSummary === 'sync_starting';
   const isExternalLock = health?.statusSummary === 'store_locked_external';
+  const isSyncUnresponsive = health?.statusSummary === 'sync_unresponsive';
   const isNotInstalled = health?.wacliInstalled === false || health?.statusSummary === 'not_installed';
   const isNotAuth = health?.statusSummary === 'not_authenticated' || health?.doctor?.authenticated === false;
 
@@ -127,6 +140,8 @@ export const WacliStatusBanner: React.FC = () => {
                 ? 'Sync Daemon Starting'
                 : isExternalLock
                 ? 'Store Lock Conflict'
+                : isSyncUnresponsive
+                ? 'Sync Connection Not Answering'
                 : 'wacli CLI Issue Detected'}
             </span>
             <span className="text-[11px] text-mc-text truncate">
@@ -148,6 +163,18 @@ export const WacliStatusBanner: React.FC = () => {
             <span className="hidden sm:inline">{isExpanded ? 'Hide Guide' : 'How to Fix'}</span>
             {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
+
+          {isSyncUnresponsive && (
+            <button
+              onClick={handleRestartSync}
+              disabled={isRestarting}
+              className="flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold border transition-all bg-mc-safe/20 hover:bg-mc-safe/30 text-mc-safe border-mc-safe/50 disabled:opacity-60"
+              title="Restart the sync daemon so it opens a new WhatsApp connection"
+            >
+              <RotateCw size={12} className={isRestarting ? 'animate-spin' : ''} />
+              <span>RESTART SYNC</span>
+            </button>
+          )}
 
           <button
             onClick={handleRecheck}
@@ -302,6 +329,18 @@ export const WacliStatusBanner: React.FC = () => {
                 {health?.storeLockHolderPid ? ` (pid ${health.storeLockHolderPid})` : ''}.
                 Stop the other process or restart the sync daemon from Settings.
               </p>
+            </div>
+          ) : isSyncUnresponsive ? (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-mc-text">
+                The sync daemon is running and says it is connected, but WhatsApp did not answer it twice in a row
+                (<span className="font-mono">wacli sync health</span>). Until it reconnects, new messages may not
+                arrive and sends may wait. Restarting sync opens a new connection. Messages already stored still
+                read normally.
+              </p>
+              {health?.syncTransport?.error && (
+                <CopyableError message={health.syncTransport.error} className="font-mono" />
+              )}
             </div>
           ) : (
             <div className="space-y-2">

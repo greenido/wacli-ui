@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Forward, Lock, Pencil, Search, Trash2, X } from 'lucide-react';
+import { Forward, History, Loader2, Lock, Pencil, Search, Trash2, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
 import { useAppStore } from '../../store/appStore.ts';
@@ -343,16 +343,152 @@ const ForwardBody: React.FC<{ action: Action; readOnly: boolean; close: () => vo
   );
 };
 
+/** A moment, the way the thread's own timestamps hover. */
+function when(iso: string | null): string {
+  return iso ? new Date(iso).toLocaleString() : 'unknown time';
+}
+
+/**
+ * What an edited message said before. Read only: nothing here reaches WhatsApp,
+ * so safe mode has no say.
+ */
+const HistoryBody: React.FC<{ action: Action; readOnly: boolean; close: () => void }> = ({ action, close }) => {
+  const query = useQuery({
+    queryKey: ['message-edits', action.chatJid, action.msg.msgId],
+    queryFn: () => api.getMessageEdits({ chat: action.chatJid, id: action.msg.msgId }),
+  });
+  const revisions = query.data ?? [];
+
+  return (
+    <>
+      <div className="p-5 space-y-3">
+        <Original msg={action.msg} label="Now reads" />
+        {query.isPending ? (
+          <p className="flex items-center gap-1.5 text-[11px] font-mono text-mc-textMuted">
+            <Loader2 size={12} className="animate-spin" /> Reading earlier versions...
+          </p>
+        ) : query.error ? (
+          <CopyableError message={errorText(query.error) ?? ''} />
+        ) : revisions.length === 0 ? (
+          <p className="text-[11px] font-mono text-mc-textMuted">
+            No earlier versions stored. wacli keeps them only for edits it received from version 0.28 on.
+          </p>
+        ) : (
+          <ol className="space-y-2">
+            {revisions.map((rev) => {
+              const text = rev.text || rev.mediaCaption || '(empty)';
+              return (
+                <li key={rev.revision} className="space-y-1">
+                  <div className="text-[10px] font-mono uppercase text-mc-textMuted">
+                    Until {when(rev.replacedAt)}
+                  </div>
+                  <div
+                    dir={detectTextDirection(text)}
+                    className="p-2 rounded border border-mc-border bg-mc-bg text-xs text-mc-textMuted whitespace-pre-wrap break-words max-h-32 overflow-y-auto text-start"
+                  >
+                    {text}
+                    {rev.truncated && <span className="italic"> … (cut at 16 KB)</span>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+      <div className="px-4 py-3 border-t border-mc-border flex items-center justify-end gap-2">
+        <button data-autofocus onClick={close} className={CANCEL}>
+          CLOSE
+        </button>
+      </div>
+    </>
+  );
+};
+
+/** How many messages one gap request asks the phone for. */
+const GAP_BATCH = 100;
+
+/**
+ * Asks the phone for the messages just before this one, for a thread with a
+ * hole in it. Nothing goes to anyone else, but it reaches the phone and writes
+ * the local store, so safe mode refuses it like any other backfill.
+ */
+const FillGapBody: React.FC<{ action: Action; readOnly: boolean; close: () => void }> = ({
+  action,
+  readOnly,
+  close,
+}) => {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: () => api.backfillHistory({ chat: action.chatJid, count: GAP_BATCH, before: action.msg.msgId }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['messages', action.chatJid] });
+      void queryClient.invalidateQueries({ queryKey: ['coverage', action.chatJid] });
+    },
+  });
+  const added = mutation.data?.details?.messages_added;
+  const addedCount = typeof added === 'number' ? added : null;
+
+  return (
+    <>
+      <div className="p-5 space-y-3">
+        <Original msg={action.msg} label="Before this message" />
+        <p className="text-[11px] font-mono text-mc-textMuted">
+          Asks your phone for up to {GAP_BATCH} messages that came just before this one and adds any the
+          local archive is missing. Nothing is sent to anyone. Your phone has to be online.
+        </p>
+        {readOnly && (
+          <p className="flex items-start gap-1.5 text-[11px] text-mc-safe font-mono">
+            <Lock size={12} className="shrink-0 mt-0.5" />
+            <span>Safe mode is on. Asking the phone writes the local archive, so it is disabled.</span>
+          </p>
+        )}
+        {mutation.isSuccess && (
+          <p className="text-[11px] font-mono text-mc-text">
+            {addedCount === null
+              ? 'Request sent. Anything your phone returns appears in the thread.'
+              : addedCount > 0
+                ? `Added ${addedCount} message${addedCount === 1 ? '' : 's'} to the thread.`
+                : 'Your phone had nothing missing before this message.'}
+          </p>
+        )}
+        {mutation.error && <CopyableError message={errorText(mutation.error) ?? ''} />}
+      </div>
+      <div className="px-4 py-3 border-t border-mc-border flex items-center justify-end gap-2">
+        <button data-autofocus onClick={close} className={CANCEL}>
+          {mutation.isSuccess ? 'CLOSE' : 'CANCEL'}
+        </button>
+        {!mutation.isSuccess && (
+          <button onClick={() => mutation.mutate()} disabled={readOnly || mutation.isPending} className={LIVE}>
+            {mutation.isPending ? 'ASKING YOUR PHONE...' : 'ASK YOUR PHONE'}
+          </button>
+        )}
+      </div>
+    </>
+  );
+};
+
 const TITLES = {
   edit: { text: 'EDIT MESSAGE', icon: <Pencil size={15} className="text-mc-accent" /> },
   delete: { text: 'DELETE MESSAGE', icon: <Trash2 size={15} className="text-mc-danger" /> },
   forward: { text: 'FORWARD MESSAGE', icon: <Forward size={15} className="text-mc-accent" /> },
+  history: { text: 'EDIT HISTORY', icon: <History size={15} className="text-mc-accent" /> },
+  'fill-gap': { text: 'FETCH EARLIER MESSAGES', icon: <History size={15} className="text-mc-accent" /> },
+} as const;
+
+const BODIES = {
+  edit: EditBody,
+  delete: DeleteBody,
+  forward: ForwardBody,
+  history: HistoryBody,
+  'fill-gap': FillGapBody,
 } as const;
 
 /**
  * Edit, delete or forward one message. Each is the read-back step for its
  * change: the message as it stands, what will happen to it, and for a forward
- * the chat it goes to, all on screen before the button that does it.
+ * the chat it goes to, all on screen before the button that does it. The same
+ * dialog shows an edited message's earlier versions, and asks the phone for
+ * messages missing before one.
  */
 export const MessageActionModal: React.FC = () => {
   const activeModal = useAppStore((s) => s.activeModal);
@@ -365,7 +501,7 @@ export const MessageActionModal: React.FC = () => {
 
   if (!open || !action) return null;
   const title = TITLES[action.kind];
-  const Body = action.kind === 'edit' ? EditBody : action.kind === 'delete' ? DeleteBody : ForwardBody;
+  const Body = BODIES[action.kind];
 
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">

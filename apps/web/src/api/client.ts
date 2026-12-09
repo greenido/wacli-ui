@@ -5,6 +5,7 @@ import type {
   UnifiedContact,
   UnifiedGroup,
   UnifiedMessage,
+  MessageRevision,
   MissionControlStatus,
   ScheduledMessage,
   ScheduledPage,
@@ -189,6 +190,10 @@ export const api = {
   getMessage: (params: { chat: string; id: string }) =>
     request<UnifiedMessage>('/api/messages/show', {}, params),
 
+  /** What an edited message said before, newest first (wacli 0.28+). */
+  getMessageEdits: (params: { chat: string; id: string }) =>
+    request<MessageRevision[]>('/api/messages/edits', {}, params),
+
   /**
    * Everything in one conversation, for keeping or reading elsewhere. Answers
    * with `truncated` rather than quietly handing back a partial history.
@@ -289,10 +294,17 @@ export const api = {
 
   /**
    * Asks the primary device for older messages. This reaches the phone and
-   * writes the local store, so safe read-only mode refuses it.
+   * writes the local store, so safe read-only mode refuses it. With `before`,
+   * it asks for the messages just before that stored one, to fill a gap
+   * (wacli 0.28+); without, for the ones before the oldest stored message.
    */
-  backfillHistory: (data: { chat: string; count?: number }) =>
-    request<{ chat: string; requested: number }>('/api/history/backfill', {
+  backfillHistory: (data: { chat: string; count?: number; before?: string }) =>
+    request<{
+      chat: string;
+      requested: number;
+      /** wacli's own count of what it stored; absent if it did not say. */
+      details?: { messages_added?: number } | null;
+    }>('/api/history/backfill', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

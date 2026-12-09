@@ -4,13 +4,18 @@ import { normalizeDoctor } from '../wacli/normalize.js';
 import { wacliUpdateFor } from '../wacli/update-check.js';
 import { modeManager } from '../wacli/mode.js';
 import { isStoreLockMessage, parseLockHolderPid } from '../wacli/store-lock.js';
+import { capabilitiesOf } from '../wacli/capabilities.js';
+import { TransportHealthProbe } from '../wacli/transport-health.js';
 import type { WacliProcessManager } from '../wacli/process-manager.js';
 import type { MissionControlStatus, UnifiedDoctor } from '../types.js';
 
 /** How long a `wacli doctor` result is reused before probing the store again. */
 export const DOCTOR_CACHE_TTL_MS = 10_000;
 
-export function createHealthRouter(processManager: WacliProcessManager): Router {
+export function createHealthRouter(
+  processManager: WacliProcessManager,
+  transportProbe: TransportHealthProbe = new TransportHealthProbe()
+): Router {
   const router = Router();
 
   // `wacli doctor` opens the store, so every health poll competes with the sync
@@ -95,6 +100,7 @@ export function createHealthRouter(processManager: WacliProcessManager): Router 
     let wacliWorking: boolean;
     let statusSummary: MissionControlStatus['statusSummary'];
     let statusMessage: string | null;
+    let syncTransport: MissionControlStatus['syncTransport'] = null;
 
     if (!installStatus.installed) {
       doctorError = installStatus.error;
@@ -148,9 +154,21 @@ export function createHealthRouter(processManager: WacliProcessManager): Router 
             statusSummary = 'sync_starting';
             statusMessage = 'Sync daemon is starting. Read queries will be available shortly.';
           } else {
+            // Reads come from the local store and still work; what a dead
+            // connection stops is new messages arriving and sends going out.
             wacliWorking = true;
-            statusSummary = 'ok';
-            statusMessage = 'wacli is installed and working normally.';
+            syncTransport = await transportProbe.check({
+              daemonConnected: processManager.isDaemonConnected(),
+              fresh,
+            });
+            if (syncTransport && !syncTransport.healthy) {
+              statusSummary = 'sync_unresponsive';
+              statusMessage =
+                'The sync daemon says it is connected, but its WhatsApp connection is not answering. New messages may not arrive until it is restarted.';
+            } else {
+              statusSummary = 'ok';
+              statusMessage = 'wacli is installed and working normally.';
+            }
           }
         }
       } catch (err: unknown) {
@@ -189,6 +207,8 @@ export function createHealthRouter(processManager: WacliProcessManager): Router 
       wacliUpdate: installStatus.installed
         ? wacliUpdateFor(installStatus.version, installStatus.binPath)
         : null,
+      syncTransport,
+      wacliCapabilities: capabilitiesOf(installStatus.installed ? installStatus.version : null),
     };
 
     res.json({ success: true, data: status, error: null });

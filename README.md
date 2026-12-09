@@ -68,7 +68,7 @@ Your phone has a six-inch screen and a keyboard made of glass. Your desk has a b
    wacli auth                        # scan the QR code from WhatsApp > Linked devices
    ```
 
-   The newest wacli (0.27 or later) works best. It names a chat after the person in it, not after you, even when you wrote first to someone who isn't a contact. It also posts statuses through the running sync daemon, and keeps the edits contacts make in one-to-one chats. From 0.22 on, Mission Control hands sends and read receipts to that daemon, stops a read receipt at the last message you actually saw, and asks your phone for media WhatsApp has thrown away. 0.18.2 already hands sends over. Older versions still work: Mission Control pauses the daemon for each send and skips whatever the binary can't do. On anything before 0.27, a chat you started with someone who isn't a contact may show your own name as its title.
+   The newest wacli (0.28 or later) works best. It lets Mission Control notice when the sync daemon's WhatsApp connection has quietly died (the daemon still swears it's connected), show what an edited message said before, ask your phone for the messages missing from the middle of a thread, and download files over 100 MB when you click for them. 0.27 names a chat after the person in it, not after you, even when you wrote first to someone who isn't a contact. It also posts statuses through the running sync daemon, and keeps the edits contacts make in one-to-one chats. From 0.22 on, Mission Control hands sends and read receipts to that daemon, stops a read receipt at the last message you actually saw, and asks your phone for media WhatsApp has thrown away. 0.18.2 already hands sends over. Older versions still work: Mission Control pauses the daemon for each send and skips whatever the binary can't do. On anything before 0.27, a chat you started with someone who isn't a contact may show your own name as its title.
 
    Upgraded wacli? Restart Mission Control so the sync daemon runs the new binary too.
 
@@ -198,6 +198,8 @@ Drag either splitter to resize a rail, and double-click it to snap back. The wid
 - The thread header shows **how far back this machine's archive goes** (`ARCHIVE Mar 14, 2021 · 4,211 MSG`), so a thread that stops has an explanation, not just an ending.
 - **LOAD OLDER MESSAGES** pages back through the local archive, 200 messages at a time.
 - **REQUEST OLDER FROM PHONE** runs `wacli history backfill` to ask your phone for more once the local archive runs out. It writes to the store, so safe mode refuses it.
+- **A hole in the middle of a thread?** Hover the message just below it and hit the clock icon. Mission Control asks your phone for up to 100 messages that came right before it (`backfill --before`, wacli 0.28+). Same rules: it writes to the store, so safe mode says no.
+- **"edited" is a link** (wacli 0.28+). Click it to see what the message said before, up to 20 versions back. wacli only keeps versions for edits it received from 0.28 on, so older edits stay a mystery.
 - **EXPORT** saves a conversation as a readable text transcript or as the full JSON wacli produced. It downloads straight to your browser, and the file's header says so if the size cap truncated it.
 
 ### 🔖 Tags, bookmarks and aliases (honest about where they live)
@@ -372,7 +374,7 @@ The UI is just a client of a small local API, so you can script against it too. 
 
 | Method | Endpoint | What it does |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | wacli install and pairing status, daemon state, PID, heartbeat and store lock. `?fresh=1` skips the 10-second `wacli doctor` cache |
+| `GET` | `/api/health` | wacli install and pairing status, daemon state, PID, heartbeat and store lock. `?fresh=1` skips the 10-second `wacli doctor` cache. On wacli 0.28+ it also probes the daemon's WhatsApp connection (`syncTransport`, cached 30 s) and reports `sync_unresponsive` after two failed probes in a row; `wacliCapabilities` says which version-gated features the installed wacli has |
 | `POST` | `/api/daemon/restart` | Restart the sync daemon |
 | `GET` | `/api/mode` | Whether safe read-only mode is on (`{ readOnly }`) |
 | `POST` | `/api/mode` | Turn safe mode on or off (`{ readOnly: boolean }`) |
@@ -388,11 +390,12 @@ The UI is just a client of a small local API, so you can script against it too. 
 | `GET` | `/api/waiting` | Your messages in direct chats that were delivered or read and have had no reply since, longest wait first (`?limit=`, up to 200). Returns `{ items, total, snoozed }` |
 | `POST` | `/api/waiting/dismiss` | Stop listing one for good (`{ chat, id }`). Local only, allowed in safe mode |
 | `POST` | `/api/waiting/snooze` | Hide one until a time within the next year (`{ chat, id, until }`, ISO 8601). Local only, allowed in safe mode |
+| `GET` | `/api/messages/edits` | An edited message's earlier versions, newest first (`?chat=<jid>&id=<msgId>`); wacli 0.28+, `501` before |
 | `GET` | `/api/messages/export` | Export a conversation (`?chat=<jid>&limit=1000`); answers `truncated` when the cap was hit |
 | `GET` | `/api/search` | Full-text search (`?q=<query>&limit=50`, plus `chat`, `before`, `after`, `type`) |
 | `GET` | `/api/changes` | Which chats' messages changed since a checkpoint (`?since=`, wacli 0.22+). Returns `{ supported, checkpoint, chats, reset }`; without `since`, or once a checkpoint expires, it starts over with `reset: true` |
 | `GET` | `/api/history/coverage` | How far back the local archive reaches (`?chat=<jid>`, or every chat when omitted) |
-| `POST` | `/api/history/backfill` | Ask your phone for older messages (`{ chat, count? }`); refused in safe mode |
+| `POST` | `/api/history/backfill` | Ask your phone for older messages (`{ chat, count?, before? }`). With `before` (a stored message id, wacli 0.28+) it fills the gap before that message instead; refused in safe mode |
 | `GET` | `/api/contacts/show` | One contact's metadata and tags (`?jid=<jid>`) |
 | `POST` | `/api/contacts/alias` | Set or clear wacli's alias (`{ jid, alias }`); refused in safe mode |
 | `GET` | `/api/groups` | Local group metadata (`?query=`) |
@@ -420,7 +423,7 @@ The UI is just a client of a small local API, so you can script against it too. 
 | `POST` | `/api/send/scheduled/:id/discard` | Drop a failed message for good |
 | `GET` | `/api/activity` | The outgoing send log, newest first (`?limit=&before=`) |
 | `GET` | `/api/media/content` | Stream an attachment (`?chat=<jid>&id=<msgId>`), downloading it through wacli if it isn't on disk yet. Serves only files under the store's `media/` directory |
-| `POST` | `/api/media/download` | Download a message's attachment into the store (`{ chat, id }`). Answers `410` with `"code": "MEDIA_EXPIRED"` when WhatsApp no longer has it; `{ fromPhone: true }` then asks the phone (wacli 0.22+, refused in safe mode) |
+| `POST` | `/api/media/download` | Download a message's attachment into the store (`{ chat, id }`). On wacli 0.28+ it allows files up to 2 GB (`--max-size-mb 2048`), as does `/api/media/content?download=1`; a thread loading its own media keeps wacli's 100 MB cap. Answers `410` with `"code": "MEDIA_EXPIRED"` when WhatsApp no longer has it; `{ fromPhone: true }` then asks the phone (wacli 0.22+, refused in safe mode) |
 | `POST` | `/internal/wacli/webhook` | Where the daemon posts its HMAC-signed events |
 
 JSON responses share the shape `{ success, data, error }`. The six send and schedule routes refuse to run without `confirm: true`. In safe mode, sends, reactions, scheduling, mark-read, alias and backfill all answer `403`. A command that can't get wacli's store lock answers `503` with `"code": "STORE_LOCKED"`.
