@@ -17,6 +17,7 @@ import { TagManagerModal } from './components/TagManagerModal/TagManagerModal.ts
 import { TemplateManagerModal } from './components/TemplateManagerModal/TemplateManagerModal.tsx';
 import { ModeConfirmModal } from './components/ModeConfirmModal/ModeConfirmModal.tsx';
 import { MessageActionModal } from './components/MessageActionModal/MessageActionModal.tsx';
+import { ShareContactModal } from './components/ShareContactModal/ShareContactModal.tsx';
 import { useChangeFeed } from './hooks/useChangeFeed.ts';
 import { SearchBar } from './components/SearchBar/SearchBar.tsx';
 import { ResizeHandle } from './components/ResizeHandle/ResizeHandle.tsx';
@@ -136,6 +137,7 @@ export const App: React.FC = () => {
       <TemplateManagerModal />
       <ModeConfirmModal />
       <MessageActionModal />
+      <ShareContactModal />
       <HelpModal />
       {isSearchOpen && <SearchBar onClose={() => setIsSearchOpen(false)} />}
     </div>

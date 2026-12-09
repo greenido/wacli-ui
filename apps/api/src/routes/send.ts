@@ -8,6 +8,7 @@ import { keepScheduledAttachment, scheduler } from '../wacli/scheduler.js';
 import { activityStore } from '../wacli/activity.js';
 import type { WacliProcessManager } from '../wacli/process-manager.js';
 import { sentMessageIdFrom } from '../wacli/normalize.js';
+import { wacliSupports } from '../wacli/capabilities.js';
 import { logger } from '../logger.js';
 import { queryString } from './query.js';
 
@@ -38,6 +39,29 @@ const STATUS_BACKGROUND = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
  * without checking it, so anything else would post a status no phone can draw.
  */
 const STATUS_FONTS = new Set([0, 1, 2, 6, 7, 8, 9, 10]);
+
+/**
+ * A phone number for a contact card: international, with the separators people
+ * write, and 7–15 digits (E.164). wacli validates it too; this keeps anything
+ * that is not a number off its command line.
+ */
+const CARD_PHONE = /^\+?[\d\s().-]{7,25}$/;
+const CARD_MAX_PHONES = 5;
+const CARD_MAX_TEXT = 200;
+
+function cardPhoneOk(value: unknown): value is string {
+  if (typeof value !== 'string' || !CARD_PHONE.test(value.trim())) return false;
+  const digits = value.replace(/\D/g, '').length;
+  return digits >= 7 && digits <= 15;
+}
+
+/** A name or organisation: one line, not empty, not a flag. */
+function cardText(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > CARD_MAX_TEXT || /[\r\n]/.test(trimmed) || trimmed.startsWith('-')) return null;
+  return trimmed;
+}
 
 /** Statuses are photos and videos; documents and audio go to chats. */
 const STATUS_MEDIA_MIME = /^(?:image|video)\/[\w.+-]+$/;
@@ -364,6 +388,93 @@ export function createSendRouter(processManager: WacliProcessManager): Router {
   );
 
   // POST /api/send/react
+  // POST /api/send/contact - a native contact card (wacli 0.28+)
+  router.post('/send/contact', requireMutationPermission, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { to, name, phones, org, confirm } = req.body as Record<string, unknown>;
+
+      if (confirm !== true) {
+        res.status(400).json({
+          success: false,
+          data: null,
+          error: 'Explicit "confirm: true" parameter required in request body.',
+        });
+        return;
+      }
+
+      const cardName = cardText(name);
+      const cardOrg = org === undefined || org === '' ? null : cardText(org);
+      if (
+        typeof to !== 'string' ||
+        !to ||
+        !cardName ||
+        (org !== undefined && org !== '' && !cardOrg) ||
+        !Array.isArray(phones) ||
+        phones.length === 0 ||
+        phones.length > CARD_MAX_PHONES ||
+        !phones.every(cardPhoneOk)
+      ) {
+        res.status(400).json({
+          success: false,
+          data: null,
+          error: `Fields "to", "name" and "phones" (1–${CARD_MAX_PHONES} phone numbers in international format) are required.`,
+        });
+        return;
+      }
+
+      if (!(await wacliSupports('sendContact'))) {
+        res.status(501).json({
+          success: false,
+          data: null,
+          error: 'Sending a contact card needs wacli 0.28 or later.',
+        });
+        return;
+      }
+
+      const args = [
+        'send',
+        'contact',
+        '--to',
+        to,
+        '--name',
+        cardName,
+        ...(phones as string[]).flatMap((phone) => ['--phone', phone.trim()]),
+        ...(cardOrg ? ['--org', cardOrg] : []),
+      ];
+
+      logger.info('send', 'Dispatching contact card', { to, phones: phones.length });
+
+      const logId = activityStore.record({
+        to,
+        chatName: typeof req.body?.chatName === 'string' ? req.body.chatName : undefined,
+        message: `Contact card: ${cardName}`,
+        status: 'pending',
+      });
+
+      try {
+        const result = await processManager.runDelegated((lock, handedOver) =>
+          execWacli<Record<string, unknown>>([...args, ...postSendWaitArgs(handedOver)], {
+            allowMutation: true,
+            timeoutMs: 60000,
+            ...lock,
+          })
+        );
+
+        const messageId = sentMessageIdFrom(result);
+        activityStore.settle(logId, { status: 'success', messageId: messageId ?? undefined });
+        res.json({ success: true, data: { sent: true, messageId, details: result }, error: null });
+      } catch (err) {
+        activityStore.settle(logId, {
+          status: 'error',
+          error: err instanceof Error ? err.message : String(err),
+        });
+        throw err;
+      }
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/send/react', requireMutationPermission, async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { to, id, reaction, sender, confirm } = req.body as {

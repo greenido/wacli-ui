@@ -243,6 +243,26 @@ describe('MessageActionModal', () => {
     });
   });
 
+  it('names the people an edit still mentions, and sends them along', async () => {
+    const user = userEvent.setup();
+    const mention = {
+      token: '100000000000001',
+      jid: '100000000000001@lid',
+      phoneJid: '15550100003@s.whatsapp.net',
+      name: 'Grace Hopper',
+    };
+    open('edit', msg({ text: '@100000000000001 at 9', displayText: '@100000000000001 at 9', mentions: [mention] }));
+    await live();
+
+    expect(screen.getByText('Still mentions @Grace Hopper.')).toBeInTheDocument();
+    const box = screen.getByRole('textbox');
+    await user.clear(box);
+    await user.type(box, '@100000000000001 at 10');
+    await user.click(screen.getByRole('button', { name: 'SAVE EDIT' }));
+
+    expect(editMessage).toHaveBeenCalledWith(expect.objectContaining({ mentions: ['100000000000001@lid'] }));
+  });
+
   describe('history', () => {
     it('lists what an edited message said before', async () => {
       getMessageEdits.mockResolvedValue([

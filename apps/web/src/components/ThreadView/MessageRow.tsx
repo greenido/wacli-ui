@@ -16,6 +16,7 @@ import {
   canForward,
   type MessageActionKind,
 } from '../../lib/messageActions.ts';
+import { mentionsSelf } from '../../lib/mentions.ts';
 import type { UnifiedMessage } from '../../types.ts';
 import type { ThreadReaction } from '../../lib/reactionFold.ts';
 
@@ -46,6 +47,8 @@ interface MessageRowProps {
   canShowEdits: boolean;
   /** The installed wacli can ask the phone for what came just before a message (0.28+). */
   canFillGap: boolean;
+  /** This account's user part, to pick out messages that @mention it. */
+  selfUser: string | null;
 }
 
 /**
@@ -74,8 +77,10 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
   onMessageAction,
   canShowEdits,
   canFillGap,
+  selfUser,
 }) {
   const isMe = msg.fromMe;
+  const mentionsMe = mentionsSelf(msg, selfUser);
   // Still on its way out, under a local id WhatsApp has never seen: a reply,
   // reaction or bookmark aimed at it would point at nothing.
   const isPending = msg.deliveryStatus === 'pending';
@@ -110,6 +115,8 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
             ? 'ring-2 ring-mc-accent ring-offset-2 ring-offset-mc-bg shadow-[0_0_20px_rgb(var(--mc-accent)/0.7)] bg-mc-accent/20 border-mc-accent animate-pulse'
             : isMe
             ? 'bg-mc-accent/10 border border-mc-accent/30 text-mc-text'
+            : mentionsMe
+            ? 'bg-mc-surface border border-mc-live/60 ring-1 ring-mc-live/30 text-mc-text'
             : 'bg-mc-surface border border-mc-border text-mc-text'
         }`}
       >
@@ -155,7 +162,7 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
                 {botPlaceholderLabel(msg)}
               </span>
             ) : (
-              <LinkifiedText text={msg.displayText || msg.text} />
+              <LinkifiedText text={msg.displayText || msg.text} mentions={msg.mentions} selfUser={selfUser} />
             )}
           </div>
         )}

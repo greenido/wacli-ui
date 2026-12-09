@@ -15,6 +15,8 @@ import { modeManager } from '../wacli/mode.js';
 import { WacliProcessManager } from '../wacli/process-manager.js';
 import { TransportHealthProbe, TRANSPORT_PROBE_TTL_MS } from '../wacli/transport-health.js';
 import { mediaDownloads } from '../wacli/media-downloads.js';
+import { attachMentions, mentionTokens, resetMentionCache } from '../wacli/mentions.js';
+import type { UnifiedMessage } from '../types.js';
 
 const CHAT = '15550100001@s.whatsapp.net';
 
@@ -275,5 +277,182 @@ describe('media download size cap', () => {
     installed('0.27.0');
     await request(app).post('/api/media/download').send({ chat: CHAT, id: 'BIGVIDEO' });
     expect(execWacliMock.mock.calls[0][0]).not.toContain('--max-size-mb');
+  });
+});
+
+describe('mentions', () => {
+  // Invented LIDs and numbers; the 555-01xx range is reserved for fiction.
+  const LID_ADA = '100000000000001';
+  const LID_UNKNOWN = '100000000000002';
+
+  function groupMessage(text: string, extra: Partial<UnifiedMessage> = {}): UnifiedMessage {
+    return {
+      chatJid: '120363000000000001@g.us',
+      chatName: 'Analytical Engine Club',
+      msgId: `M${Math.random().toString(36).slice(2)}`,
+      senderJid: '15550100002@s.whatsapp.net',
+      senderName: 'Charles',
+      ts: '2026-12-08T10:00:00Z',
+      fromMe: false,
+      text,
+      displayText: text,
+      isForwarded: false,
+      reactionToId: null,
+      reactionEmoji: null,
+      mediaType: null,
+      mediaCaption: null,
+      filename: null,
+      mimeType: null,
+      localPath: null,
+      starred: false,
+      bookmarked: false,
+      edited: false,
+      revoked: false,
+      ...extra,
+    };
+  }
+
+  beforeEach(() => resetMentionCache());
+
+  it('finds @digits tokens, once each, and not inside words or emails', () => {
+    expect(mentionTokens(`hi @${LID_ADA} and @${LID_ADA}, mail x@15550100001.example, @12`)).toEqual([LID_ADA]);
+  });
+
+  it('names a LID, tries the digits as a phone number when that fails, and caches both', async () => {
+    execWacliMock.mockImplementation(async (args: string[]) =>
+      args.slice(2).map((input) =>
+        input === `${LID_ADA}@lid`
+          ? { input, jid: '15550100001@s.whatsapp.net', lid: input, name: 'Ada Lovelace', resolved: true }
+          : { input, resolved: false }
+      )
+    );
+    const msg = groupMessage(`@${LID_ADA} can you ask @${LID_UNKNOWN}?`);
+
+    await attachMentions([msg]);
+
+    expect(msg.mentions).toEqual([
+      { token: LID_ADA, jid: `${LID_ADA}@lid`, phoneJid: '15550100001@s.whatsapp.net', name: 'Ada Lovelace' },
+    ]);
+    expect(execWacliMock.mock.calls.map(([args]) => args)).toEqual([
+      ['contacts', 'resolve', `${LID_ADA}@lid`, `${LID_UNKNOWN}@lid`],
+      ['contacts', 'resolve', LID_UNKNOWN],
+    ]);
+
+    execWacliMock.mockClear();
+    await attachMentions([groupMessage(`again @${LID_ADA}`)]);
+    expect(execWacliMock).not.toHaveBeenCalled();
+  });
+
+  it('uses the JID WhatsApp named, and keeps it even without a name', async () => {
+    execWacliMock.mockImplementation(async (args: string[]) => args.slice(2).map((input) => ({ input, resolved: false })));
+    const msg = groupMessage(`@${LID_UNKNOWN} hi`, { mentionedJids: [`${LID_UNKNOWN}@lid`] });
+
+    await attachMentions([msg]);
+
+    expect(execWacliMock).toHaveBeenCalledTimes(1);
+    expect(msg.mentions).toEqual([{ token: LID_UNKNOWN, jid: `${LID_UNKNOWN}@lid`, phoneJid: null, name: null }]);
+  });
+
+  it('leaves messages alone when wacli fails', async () => {
+    execWacliMock.mockRejectedValue(new Error('boom'));
+    const msg = groupMessage(`@${LID_ADA}`);
+    await attachMentions([msg]);
+    expect(msg.mentions).toBeUndefined();
+  });
+
+  it('comes back on GET /api/messages', async () => {
+    execWacliMock.mockImplementation(async (args: string[]) => {
+      if (args[0] === 'messages') {
+        return {
+          messages: [
+            {
+              ChatJID: '120363000000000001@g.us',
+              MsgID: 'MSG1',
+              Timestamp: '2026-12-08T10:00:00Z',
+              Text: `@${LID_ADA} look`,
+              mentioned_jids: [`${LID_ADA}@lid`],
+            },
+          ],
+        };
+      }
+      return args.slice(2).map((input) => ({ input, jid: '15550100001@s.whatsapp.net', name: 'Ada Lovelace', resolved: true }));
+    });
+
+    const res = await request(createApp(new WacliProcessManager({ apiPort: 3002 }))).get(
+      '/api/messages?chat=120363000000000001@g.us'
+    );
+
+    expect(res.body.data.messages[0].mentionedJids).toEqual([`${LID_ADA}@lid`]);
+    expect(res.body.data.messages[0].mentions[0]).toMatchObject({ token: LID_ADA, name: 'Ada Lovelace' });
+  });
+});
+
+describe('POST /api/messages/edit with mentions', () => {
+  const app = createApp(new WacliProcessManager({ apiPort: 3002 }));
+  const body = { chat: '120363000000000001@g.us', id: '3EB0ABC', message: '@100000000000001 at 10', confirm: true };
+
+  beforeEach(() => execWacliMock.mockResolvedValue({ edited: true }));
+
+  it('names each mention again', async () => {
+    const res = await request(app).post('/api/messages/edit').send({ ...body, mentions: ['100000000000001@lid'] });
+
+    expect(res.status).toBe(200);
+    const args = argsOf('messages edit') ?? [];
+    const at = args.indexOf('--mention');
+    expect(args.slice(at, at + 2)).toEqual(['--mention', '100000000000001@lid']);
+  });
+
+  it('refuses anything that is not a user JID', async () => {
+    const res = await request(app).post('/api/messages/edit').send({ ...body, mentions: ['--message=x'] });
+    expect(res.status).toBe(400);
+    expect(execWacliMock).not.toHaveBeenCalled();
+  });
+
+  it('edits without the flag on a wacli that lacks it', async () => {
+    installed('0.27.0');
+    await request(app).post('/api/messages/edit').send({ ...body, mentions: ['100000000000001@lid'] });
+    expect(argsOf('messages edit')).not.toContain('--mention');
+  });
+});
+
+describe('POST /api/send/contact', () => {
+  const app = createApp(new WacliProcessManager({ apiPort: 3002 }));
+  const card = { to: CHAT, name: 'Ada Lovelace', phones: ['+1 555 0100'], confirm: true };
+
+  beforeEach(() => execWacliMock.mockResolvedValue({ sent: true, id: '3EB0CARD' }));
+
+  it('sends a card built from name, phones and organization', async () => {
+    const res = await request(app).post('/api/send/contact').send({ ...card, org: 'Analytical Engines' });
+
+    expect(res.status).toBe(200);
+    const args = argsOf('send contact') ?? [];
+    expect(args.slice(0, 10)).toEqual([
+      'send', 'contact', '--to', CHAT, '--name', 'Ada Lovelace', '--phone', '+1 555 0100', '--org', 'Analytical Engines',
+    ]);
+  });
+
+  it.each([
+    ['no confirm', { ...card, confirm: undefined }],
+    ['a name that reads as a flag', { ...card, name: '--vcard=/etc/passwd' }],
+    ['a phone that is not one', { ...card, phones: ['call me'] }],
+    ['too few digits', { ...card, phones: ['+1 555'] }],
+    ['no phones', { ...card, phones: [] }],
+  ])('refuses %s', async (_label, payload) => {
+    const res = await request(app).post('/api/send/contact').send(payload);
+    expect(res.status).toBe(400);
+    expect(execWacliMock).not.toHaveBeenCalled();
+  });
+
+  it('is refused in safe mode', async () => {
+    modeManager.setReadOnly(true);
+    const res = await request(app).post('/api/send/contact').send(card);
+    expect(res.status).toBe(403);
+  });
+
+  it('says which wacli it needs before 0.28', async () => {
+    installed('0.27.0');
+    const res = await request(app).post('/api/send/contact').send(card);
+    expect(res.status).toBe(501);
+    expect(execWacliMock).not.toHaveBeenCalled();
   });
 });

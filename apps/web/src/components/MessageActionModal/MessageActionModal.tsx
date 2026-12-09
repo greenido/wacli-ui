@@ -13,6 +13,7 @@ import { isWacliReadyForReads } from '../../lib/wacliReady.ts';
 import { messagePreviewText } from '../../lib/messagePreview.ts';
 import { detectTextDirection } from '../../lib/textDirection.ts';
 import { canDeleteForMe, canEdit, canUnsend, editMinutesLeft } from '../../lib/messageActions.ts';
+import { mentionLabel, mentionsKeptBy } from '../../lib/mentions.ts';
 import { CopyableError } from '../CopyableError/CopyableError.tsx';
 import type { UnifiedChat, UnifiedMessage } from '../../types.ts';
 
@@ -81,12 +82,16 @@ const EditBody: React.FC<{ action: Action; readOnly: boolean; close: () => void 
   const [minutesLeft] = useState(() => editMinutesLeft(action.msg));
   const [editable] = useState(() => canEdit(action.msg));
 
+  // Mentions still written into the draft are sent again, or the edit would
+  // quietly turn them back into plain digits on everyone's phone.
+  const kept = mentionsKeptBy(draft, action.msg.mentions);
   const mutation = useMutation({
     mutationFn: () =>
       api.editMessage({
         chat: action.chatJid,
         id: action.msg.msgId,
         message: draft,
+        ...(kept.length > 0 && { mentions: kept.map((m) => m.jid) }),
         chatName: action.chatName,
         confirm: true,
       }),
@@ -125,6 +130,11 @@ const EditBody: React.FC<{ action: Action; readOnly: boolean; close: () => void 
             ? `Everyone in the chat sees the new text, marked edited. ${minutesLeft} min left to edit.`
             : 'WhatsApp only allows edits for 20 minutes after sending, and this one is past that.'}
         </p>
+        {kept.length > 0 && (
+          <p className="text-[11px] font-mono text-mc-textMuted">
+            Still mentions {kept.map(mentionLabel).join(', ')}.
+          </p>
+        )}
         {readOnly && <SafeModeNote />}
         {mutation.error && <CopyableError message={errorText(mutation.error) ?? ''} />}
       </div>

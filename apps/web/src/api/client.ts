@@ -364,8 +364,31 @@ export const api = {
    * One of your own recent texts, within WhatsApp's 20-minute window. Labels
    * (`chatName`, `preview`, `toName`) only name the ACTIVITY row.
    */
-  editMessage: (data: { chat: string; id: string; message: string; chatName?: string; confirm: true }) =>
+  /** `mentions`: the JIDs the new text still @mentions, which wacli drops on edit unless named (0.28+). */
+  editMessage: (data: {
+    chat: string;
+    id: string;
+    message: string;
+    mentions?: string[];
+    chatName?: string;
+    confirm: true;
+  }) =>
     request<{ edited: boolean; chat: string; id: string }>('/api/messages/edit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }),
+
+  /** A native contact card (wacli 0.28+). Refused in safe mode. */
+  sendContact: (data: {
+    to: string;
+    name: string;
+    phones: string[];
+    org?: string;
+    chatName?: string;
+    confirm: true;
+  }) =>
+    request<{ sent: boolean; messageId: string | null }>('/api/send/contact', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
