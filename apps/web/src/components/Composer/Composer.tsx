@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useLayoutEffect, useState, useId } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Send, Paperclip, X, Unlock, ShieldAlert, Clock, MessageSquareText } from 'lucide-react';
+import { Send, Paperclip, X, Unlock, ShieldAlert, Clock, MessageSquareText, Contact } from 'lucide-react';
 import { api } from '../../api/client.ts';
 import {
   insertTemplate,
@@ -10,6 +10,7 @@ import {
 } from '../../lib/templatePicker.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
 import { useSafeMode } from '../../hooks/useSafeMode.ts';
+import { useHealth } from '../../hooks/useHealth.ts';
 import { detectTextDirection } from '../../lib/textDirection.ts';
 import { useUiCommand } from '../../hooks/useUiCommand.ts';
 import { useAppStore } from '../../store/appStore.ts';
@@ -46,6 +47,8 @@ export const Composer: React.FC = () => {
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
   const { isReadOnly, setSafeMode, isSettingMode } = useSafeMode();
+  const { data: health } = useHealth();
+  const canShareContact = health?.wacliCapabilities?.sendContact === true;
 
   // Quick replies. Each of these names the chat it applies to, so switching
   // chats closes the picker without an effect to reset it.
@@ -384,6 +387,17 @@ export const Composer: React.FC = () => {
         >
           <Paperclip size={16} />
         </button>
+
+        {canShareContact && (
+          <button
+            type="button"
+            onClick={() => setActiveModal('share-contact')}
+            className="p-2 rounded text-mc-textMuted hover:text-mc-text hover:bg-mc-surfaceHover transition-colors"
+            title="Share a contact card"
+          >
+            <Contact size={16} />
+          </button>
+        )}
 
         {/* Kept from taking focus, so a template lands at the caret the
             operator left in the draft rather than at its start. */}

@@ -14,7 +14,8 @@ export type ActiveModal =
   | 'templates'
   | 'help'
   | 'mode-confirm'
-  | 'message-action';
+  | 'message-action'
+  | 'share-contact';
 
 /**
  * Where focus belongs once a chat opens. Clicking a conversation means you

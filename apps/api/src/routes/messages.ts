@@ -4,6 +4,7 @@ import { bookmarkStore } from '../wacli/bookmarks.js';
 import { normalizeMessage } from '../wacli/normalize.js';
 import { fetchGroupNames, withGroupSubject } from '../wacli/group-names.js';
 import { wacliSupports } from '../wacli/capabilities.js';
+import { attachMentions } from '../wacli/mentions.js';
 import type { MessageRevision, RawMessage, UnifiedMessage } from '../types.js';
 import { queryLimit, queryString } from './query.js';
 
@@ -106,6 +107,7 @@ export function createMessagesRouter(): Router {
         norm.bookmarked = Boolean(norm.msgId) && bookmarkedIds.has(norm.msgId);
         return norm;
       });
+      await attachMentions(messages);
 
       res.json({
         success: true,
@@ -155,6 +157,7 @@ export function createMessagesRouter(): Router {
 
       const message = normalizeMessage(raw);
       message.bookmarked = Boolean(message.msgId) && bookmarkStore.has(message.msgId);
+      await attachMentions([message]);
       res.json({ success: true, data: message, error: null });
     } catch (err) {
       next(err);

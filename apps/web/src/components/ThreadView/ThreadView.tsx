@@ -13,6 +13,7 @@ import { api } from '../../api/client.ts';
 import { wacliReadQueryOptions } from '../../lib/queryOptions.ts';
 import { isWacliReadyForReads } from '../../lib/wacliReady.ts';
 import { useHealth } from '../../hooks/useHealth.ts';
+import { jidUser } from '../../lib/mentions.ts';
 import { ensureAwake, useSleepMode } from '../../hooks/useSleepMode.ts';
 import { useUiCommand } from '../../hooks/useUiCommand.ts';
 import { useAppStore } from '../../store/appStore.ts';
@@ -88,6 +89,7 @@ export const ThreadView: React.FC = () => {
   // Booleans, so the memoised rows are not redrawn by every health poll.
   const canShowEdits = health?.wacliCapabilities?.editHistory === true;
   const canFillGap = health?.wacliCapabilities?.backfillBefore === true;
+  const selfUser = jidUser(health?.doctor?.linkedJid) || null;
 
   // Asleep, nothing reaches wacli: what is on screen stays as it was.
   const { awake } = useSleepMode();
@@ -608,6 +610,7 @@ export const ThreadView: React.FC = () => {
                   onMessageAction={onMessageAction}
                   canShowEdits={canShowEdits}
                   canFillGap={canFillGap}
+                  selfUser={selfUser}
                 />
               </React.Fragment>
             );

@@ -200,6 +200,8 @@ Drag either splitter to resize a rail, and double-click it to snap back. The wid
 - **REQUEST OLDER FROM PHONE** runs `wacli history backfill` to ask your phone for more once the local archive runs out. It writes to the store, so safe mode refuses it.
 - **A hole in the middle of a thread?** Hover the message just below it and hit the clock icon. Mission Control asks your phone for up to 100 messages that came right before it (`backfill --before`, wacli 0.28+). Same rules: it writes to the store, so safe mode says no.
 - **"edited" is a link** (wacli 0.28+). Click it to see what the message said before, up to 20 versions back. wacli only keeps versions for edits it received from 0.28 on, so older edits stay a mystery.
+- **@mentions read as people.** In groups WhatsApp writes a mention as `@` plus a 15-digit LID, which is about as friendly as a barcode. Mission Control asks `wacli contacts resolve` (0.20+) who that is and shows **@Ada Lovelace** instead. A message that mentions *you* gets a green outline, so you can't miss it. Editing a message keeps its mentions (`messages edit --mention`, 0.28+); without that, an edit quietly turns them back into digits on everyone's phone.
+- **Share a contact card** (wacli 0.28+): the person icon next to the paperclip. Pick someone from your one-to-one chats or type a name and number, check the card, and send. It's a real WhatsApp contact card, not a pasted phone number.
 - **EXPORT** saves a conversation as a readable text transcript or as the full JSON wacli produced. It downloads straight to your browser, and the file's header says so if the size cap truncated it.
 
 ### 🔖 Tags, bookmarks and aliases (honest about where they live)
@@ -385,7 +387,7 @@ The UI is just a client of a small local API, so you can script against it too. 
 | `POST` | `/api/chats/mark-read` | Send a read receipt for a chat (`{ chat, through? }`), stopping at message `through` on wacli 0.22+; refused in safe mode |
 | `POST` | `/api/chats/state` | Pin, mute, archive or mark a chat unread, or undo one (`{ chat, action, duration? }`). `action` is `pin`, `unpin`, `mute`, `unmute`, `archive`, `unarchive` or `mark-unread`; `duration` is mute-only, `8h`-style or `0` for always. Refused in safe mode |
 | `GET` | `/api/calls` | A chat's calls, one record per call with its outcome (`?chat=<jid>`, plus `after`, `before`) |
-| `GET` | `/api/messages` | A chat's messages (`?chat=<jid>&limit=100`, plus `before`, `after`, `asc`); raise `limit` to page further back |
+| `GET` | `/api/messages` | A chat's messages (`?chat=<jid>&limit=100`, plus `before`, `after`, `asc`); raise `limit` to page further back. An @mention wacli can name comes back in `mentions` |
 | `POST` | `/api/messages/bookmark` | Add or remove a local bookmark (`{ chat, id, bookmarked }`) |
 | `GET` | `/api/waiting` | Your messages in direct chats that were delivered or read and have had no reply since, longest wait first (`?limit=`, up to 200). Returns `{ items, total, snoozed }` |
 | `POST` | `/api/waiting/dismiss` | Stop listing one for good (`{ chat, id }`). Local only, allowed in safe mode |
@@ -412,7 +414,8 @@ The UI is just a client of a small local API, so you can script against it too. 
 | `POST` | `/api/send/file` | Send a file (`multipart/form-data`: `file`, `to`, `caption?`, `replyTo?`, `confirm`) |
 | `POST` | `/api/send/status` | Post a status (`multipart/form-data` or JSON: `message?`, `backgroundColor?` (`#RRGGBB`), `font?`, `file?` (photo or video), `confirm`) |
 | `POST` | `/api/send/react` | React with an emoji (`{ to, id, reaction, sender?, confirm: true }`) |
-| `POST` | `/api/messages/edit` | Edit one of your texts within 20 minutes (`{ chat, id, message, confirm: true }`). WhatsApp's own refusals come back as `409` |
+| `POST` | `/api/send/contact` | Send a contact card (`{ to, name, phones: [...], org?, confirm: true }`); wacli 0.28+, `501` before |
+| `POST` | `/api/messages/edit` | Edit one of your texts within 20 minutes (`{ chat, id, message, mentions?, confirm: true }`). `mentions` lists the JIDs the new text still @mentions (wacli 0.28+). WhatsApp's own refusals come back as `409` |
 | `POST` | `/api/messages/delete` | Delete a message (`{ chat, id, forEveryone, confirm: true }`): `true` unsends your own, `false` removes it from your devices only |
 | `POST` | `/api/messages/forward` | Forward a stored message, text or media (`{ chat, id, to, confirm: true }`) |
 | `POST` | `/api/send/schedule` | Schedule a text (`{ to, message, scheduledAt, replyTo?, confirm: true }`) |
@@ -426,7 +429,7 @@ The UI is just a client of a small local API, so you can script against it too. 
 | `POST` | `/api/media/download` | Download a message's attachment into the store (`{ chat, id }`). On wacli 0.28+ it allows files up to 2 GB (`--max-size-mb 2048`), as does `/api/media/content?download=1`; a thread loading its own media keeps wacli's 100 MB cap. Answers `410` with `"code": "MEDIA_EXPIRED"` when WhatsApp no longer has it; `{ fromPhone: true }` then asks the phone (wacli 0.22+, refused in safe mode) |
 | `POST` | `/internal/wacli/webhook` | Where the daemon posts its HMAC-signed events |
 
-JSON responses share the shape `{ success, data, error }`. The six send and schedule routes refuse to run without `confirm: true`. In safe mode, sends, reactions, scheduling, mark-read, alias and backfill all answer `403`. A command that can't get wacli's store lock answers `503` with `"code": "STORE_LOCKED"`.
+JSON responses share the shape `{ success, data, error }`. The seven send and schedule routes refuse to run without `confirm: true`. In safe mode, sends, reactions, scheduling, mark-read, alias and backfill all answer `403`. A command that can't get wacli's store lock answers `503` with `"code": "STORE_LOCKED"`.
 
 While asleep, a route that reads from wacli answers `409` with `"code": "ASLEEP"` instead of running it: health, chats, messages, calls, export, coverage, contacts, groups and search. `GET /api/media/content` serves only what's already on disk. A route that writes through wacli (a send, reaction, mark-read, alias, backfill, media download or daemon restart) wakes the app first.
 

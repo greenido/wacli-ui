@@ -68,6 +68,29 @@ export interface UnifiedMessage {
    * chat to how many such rows it stands for. See `lib/botPlaceholders.ts`.
    */
   placeholderRun?: number;
+  /**
+   * The JIDs WhatsApp says this message mentions (wacli 0.28+). Kept only for
+   * messages received from 0.28 on; empty doesn't mean "mentions nobody".
+   */
+  mentionedJids?: string[];
+  /** The @mentions in its text that could be resolved to a person. */
+  mentions?: MessageMention[];
+}
+
+/**
+ * One @mention in a message's text, resolved to the person it names. In
+ * groups WhatsApp writes the mention as `@` and the person's LID digits, which
+ * read as noise; wacli 0.28 can say whose they are (`contacts resolve`).
+ */
+export interface MessageMention {
+  /** The digits after `@` as they appear in the text. */
+  token: string;
+  /** The JID the token names: a LID (`…@lid`) or a phone JID. */
+  jid: string;
+  /** The same person's phone JID, when wacli knows it. */
+  phoneJid: string | null;
+  /** A name to show in place of the digits, when wacli has one. */
+  name: string | null;
 }
 
 /** How a call ended, as far as the archive can tell. Mirrors `CallOutcome` in `apps/api/src/types.ts`. */
@@ -225,7 +248,10 @@ export type WacliCapability =
   | 'syncHealth'
   | 'editHistory'
   | 'backfillBefore'
-  | 'largeMediaDownload';
+  | 'largeMediaDownload'
+  | 'mentionNames'
+  | 'editMentions'
+  | 'sendContact';
 
 export interface ScheduledMessage {
   id: string;

@@ -3,6 +3,7 @@ import { execWacli, postSendWaitArgs } from '../wacli/commands.js';
 import { modeManager } from '../wacli/mode.js';
 import { activityStore } from '../wacli/activity.js';
 import { sentMessageIdFrom } from '../wacli/normalize.js';
+import { wacliSupports } from '../wacli/capabilities.js';
 import type { WacliProcessManager } from '../wacli/process-manager.js';
 import { logger } from '../logger.js';
 
@@ -56,6 +57,11 @@ function requireMutationPermission(req: Request, res: Response, next: NextFuncti
 function exact(value: unknown): value is string {
   return typeof value === 'string' && value !== '' && value === value.trim();
 }
+
+/** A user JID `messages edit --mention` takes: a LID or a phone JID, nothing that reads as a flag. */
+const MENTION_JID = /^\d{5,20}@(?:lid|s\.whatsapp\.net)$/;
+/** More than any real message carries; past it the request is not one. */
+const MAX_MENTIONS = 50;
 
 /** A label the console sends for the activity log only; wacli never sees it. */
 function label(value: unknown): string | undefined {
@@ -120,15 +126,30 @@ export function createMessageActionsRouter(processManager: WacliProcessManager):
   // edit window (wacli enforces it, and says so when it has passed).
   router.post('/messages/edit', requireMutationPermission, async (req, res, next) => {
     try {
-      const { chat, id, message, confirm } = req.body as Record<string, unknown>;
+      const { chat, id, message, mentions, confirm } = req.body as Record<string, unknown>;
       if (confirm !== true) return badRequest(res, 'Explicit "confirm: true" parameter required in request body.');
       if (!exact(chat) || !exact(id)) return badRequest(res, 'Fields "chat" (JID) and "id" are required.');
       if (typeof message !== 'string' || !message.trim()) {
         return badRequest(res, 'Field "message" (the new text) is required.');
       }
+      // The people the new text still @mentions. wacli drops a message's
+      // earlier mentions on edit unless they are named again (0.28+).
+      if (
+        mentions !== undefined &&
+        (!Array.isArray(mentions) ||
+          mentions.length > MAX_MENTIONS ||
+          !mentions.every((jid) => typeof jid === 'string' && MENTION_JID.test(jid)))
+      ) {
+        return badRequest(res, 'Field "mentions" must be a list of user JIDs.');
+      }
+      const mentionArgs =
+        Array.isArray(mentions) && mentions.length > 0 && (await wacliSupports('editMentions'))
+          ? (mentions as string[]).flatMap((jid) => ['--mention', jid])
+          : [];
 
-      logger.info('send', 'Editing message', { chat, id });
-      const outcome = await run(res, ['messages', 'edit', '--chat', chat, '--id', id, '--message', message], 30_000, {
+      logger.info('send', 'Editing message', { chat, id, mentions: mentionArgs.length / 2 || undefined });
+      const args = ['messages', 'edit', '--chat', chat, '--id', id, '--message', message, ...mentionArgs];
+      const outcome = await run(res, args, 30_000, {
         to: chat,
         chatName: label(req.body?.chatName),
         message: `Edited: ${message}`,

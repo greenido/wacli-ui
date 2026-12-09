@@ -24,6 +24,12 @@ const SINCE = {
   backfillBefore: [0, 28, 0],
   /** `media download --max-size-mb`, a download cap above the default 100 MiB. */
   largeMediaDownload: [0, 28, 0],
+  /** `contacts resolve`, which names a LID: a group's @1234… mentions read as names. */
+  mentionNames: [0, 20, 0],
+  /** `messages edit --mention`, which keeps a message's mentions through an edit. */
+  editMentions: [0, 28, 0],
+  /** `send contact`, a native contact card. */
+  sendContact: [0, 28, 0],
 } as const satisfies Record<WacliCapability, readonly [number, number, number]>;
 
 // The names live in types.ts, which the web app mirrors; `satisfies` above

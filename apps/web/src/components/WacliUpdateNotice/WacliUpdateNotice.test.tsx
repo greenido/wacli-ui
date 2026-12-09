@@ -38,6 +38,9 @@ function health(wacliUpdate: MissionControlStatus['wacliUpdate']): MissionContro
       editHistory: false,
       backfillBefore: false,
       largeMediaDownload: false,
+      mentionNames: false,
+      editMentions: false,
+      sendContact: false,
     },
   };
 }

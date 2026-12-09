@@ -250,6 +250,10 @@ export function normalizeMessage(raw: RawMessage): UnifiedMessage {
     quotedMsgId,
     quotedSenderJid: raw.quoted_sender_jid || null,
     quotedText: reply?.quoted ?? null,
+    ...(Array.isArray(raw.mentioned_jids) &&
+      raw.mentioned_jids.length > 0 && {
+        mentionedJids: raw.mentioned_jids.filter((jid): jid is string => typeof jid === 'string'),
+      }),
   };
 }
 

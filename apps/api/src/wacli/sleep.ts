@@ -38,6 +38,7 @@ export const SLEEP_ROUTES = {
     'POST /api/send/text',
     'POST /api/send/file',
     'POST /api/send/react',
+    'POST /api/send/contact',
     'POST /api/send/status',
     'POST /api/messages/edit',
     'POST /api/messages/delete',
