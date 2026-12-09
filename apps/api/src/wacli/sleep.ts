@@ -31,6 +31,8 @@ export const SLEEP_ROUTES = {
     'GET /api/waiting',
     // The change feed is a wacli read like any other.
     'GET /api/changes',
+    // WhatsApp Lists are read from wacli's store.
+    'GET /api/lists',
   ],
   // Writes that reach wacli. These are the operator acting, which is what
   // waking is for, so they wake the app and then run.

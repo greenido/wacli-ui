@@ -67,6 +67,8 @@ interface AppState {
   chatFilter: 'all' | 'unread' | 'pinned' | 'archived' | 'muted';
   /** Mission Control's own label filter, orthogonal to the chat filters above. */
   tagFilter: string | null;
+  /** The WhatsApp List the rail is narrowed to, by List id. Independent of the tag filter. */
+  listFilter: string | null;
   /**
    * Composer state is keyed by chat JID. A single shared draft followed the
    * operator into whichever chat they switched to, so a reply aimed at one
@@ -135,6 +137,7 @@ interface AppState {
   setSearchQuery: (query: string) => void;
   setChatFilter: (filter: 'all' | 'unread' | 'pinned' | 'archived' | 'muted') => void;
   setTagFilter: (tag: string | null) => void;
+  setListFilter: (listId: string | null) => void;
   setReplyingTo: (chatJid: string, msg: UnifiedMessage | null) => void;
   setPresence: (chatJid: string, state: 'composing' | 'paused', sender: string) => void;
   clearPresence: (chatJid: string) => void;
@@ -170,6 +173,7 @@ export const useAppStore = create<AppState>((set) => ({
   searchQuery: '',
   chatFilter: 'all',
   tagFilter: null,
+  listFilter: null,
   replyingToByChat: {},
   presenceMap: {},
   sendLogs: [],
@@ -205,6 +209,7 @@ export const useAppStore = create<AppState>((set) => ({
   setSearchQuery: (query) => set({ searchQuery: query }),
   setChatFilter: (filter) => set({ chatFilter: filter }),
   setTagFilter: (tag) => set({ tagFilter: tag }),
+  setListFilter: (listId) => set({ listFilter: listId }),
   setReplyingTo: (chatJid, msg) =>
     set((s) => ({
       replyingToByChat: msg

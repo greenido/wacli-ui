@@ -6,6 +6,7 @@ import type {
   UnifiedGroup,
   UnifiedMessage,
   MessageRevision,
+  WhatsAppList,
   MissionControlStatus,
   ScheduledMessage,
   ScheduledPage,
@@ -224,6 +225,9 @@ export const api = {
   /** Every tag in use, and which chats carry them. */
   getTags: () =>
     request<{ tags: string[]; byJid: Record<string, string[]> }>('/api/tags'),
+
+  /** The operator's own WhatsApp Lists (wacli 0.28+); read only, edited on the phone. */
+  getWhatsAppLists: () => request<{ supported: boolean; lists: WhatsAppList[] }>('/api/lists'),
 
   /**
    * Mission Control's own label. wacli can write a tag but has no command that

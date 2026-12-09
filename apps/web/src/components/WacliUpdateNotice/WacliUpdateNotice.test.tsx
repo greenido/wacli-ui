@@ -41,6 +41,7 @@ function health(wacliUpdate: MissionControlStatus['wacliUpdate']): MissionContro
       mentionNames: false,
       editMentions: false,
       sendContact: false,
+      whatsappLists: false,
     },
   };
 }

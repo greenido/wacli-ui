@@ -3,6 +3,8 @@ import { execWacli } from '../wacli/commands.js';
 import { modeManager } from '../wacli/mode.js';
 import { normalizeContact, normalizeGroup } from '../wacli/normalize.js';
 import { tagStore, normalizeTag } from '../wacli/tags.js';
+import { wacliSupports } from '../wacli/capabilities.js';
+import { fetchWhatsAppLists } from '../wacli/whatsapp-lists.js';
 import { logger } from '../logger.js';
 import type { WacliProcessManager } from '../wacli/process-manager.js';
 import type { RawContact, RawGroup } from '../types.js';
@@ -111,6 +113,22 @@ export function createContactsRouter(processManager: WacliProcessManager): Route
       });
 
       res.json({ success: true, data: { jid, alias: trimmed }, error: null });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // GET /api/lists - the operator's own WhatsApp Lists and the chats in each.
+  // Read only, and kept apart from tags: those are this machine's, these the phone's.
+  router.get('/lists', async (req, res, next) => {
+    try {
+      if (!(await wacliSupports('whatsappLists'))) {
+        res.json({ success: true, data: { supported: false, lists: [] }, error: null });
+        return;
+      }
+      const fresh = req.query.fresh === '1' || req.query.fresh === 'true';
+      const lists = await fetchWhatsAppLists({ fresh });
+      res.json({ success: true, data: { supported: true, lists }, error: null });
     } catch (err) {
       next(err);
     }

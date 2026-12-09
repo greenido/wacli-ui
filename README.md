@@ -106,7 +106,7 @@ There's no `--host` flag, and that's on purpose. See [Security & privacy](#secur
 **Left: your chats.**
 - Unread counts, names, and a last-message preview (`You:` when it's yours; media is described instead of left blank).
 - Live `typing...` indicators.
-- Quick filters (**All · Unread · Pinned · Muted · Archived**) plus a tag row that narrows the list to your own labels.
+- Quick filters (**All · Unread · Pinned · Muted · Archived**) plus a tag row that narrows the list to your own labels, and (wacli 0.28+) a row of your phone's **WhatsApp Lists**.
 - **Pin, mute, archive, mark unread.** Hover a chat for its **⋯** menu, or press <kbd>P</kbd>, <kbd>M</kbd>, <kbd>A</kbd> or <kbd>U</kbd> on the open one. Mute asks how long (8 hours, a week, or forever, the same choices your phone gives you). These sync to every linked device, so they count as live changes: safe mode blocks them, but they skip the confirmation step, because undoing one is the same click again.
 - A filter box for names and JIDs, debounced so a word costs one query instead of one per letter.
 - **+** starts a new chat with a saved contact or a phone number.
@@ -209,6 +209,7 @@ Drag either splitter to resize a rail, and double-click it to snap back. The wid
 - **Bookmarks are local.** wacli can read a WhatsApp star but can't set one, so a bookmark lives on this machine and the UI labels it that way instead of pretending it reached your phone. Stars from WhatsApp still show up.
 - **Tags are local too.** wacli can write a tag but has no way to read one back, so writing there would be a dead drop. Tags live in Mission Control's database, filter the chat rail, and keep working in safe mode.
 - **Manage Tags** renames or retires a label across every chat at once. It shows how many chats each tag reaches, asks before a rename merges two tags, and confirms a delete with its blast radius.
+- **WhatsApp Lists ride along, hands off.** Your phone's own Lists ("Close", "Travel"...) show as round chips under the tags, with WhatsApp's color dot, and filter the rail the same way. They're read only: wacli can see Lists but can't change them, so edit them on your phone. A List and a tag can share a name and still stay two separate chips. Built-in Lists (Unread, Favorites, Groups...) are left out: WhatsApp works out who's in them on the fly, and the rail already has those filters. One catch: wacli only learns a List when it sees it change while sync is running, so a List that's missing shows up after you touch it on the phone.
 - **Aliases are the opposite.** wacli stores and returns them, so they're written to wacli's store, and safe mode refuses them.
 
 ### 🔤 Right-to-left, per message
@@ -402,6 +403,7 @@ The UI is just a client of a small local API, so you can script against it too. 
 | `POST` | `/api/contacts/alias` | Set or clear wacli's alias (`{ jid, alias }`); refused in safe mode |
 | `GET` | `/api/groups` | Local group metadata (`?query=`) |
 | `GET` | `/api/tags` | Every local tag in use, and which chats carry it |
+| `GET` | `/api/lists` | Your custom WhatsApp Lists and the chats in each (wacli 0.28+, read only, cached 60 s; `supported: false` before) |
 | `POST` | `/api/tags` | Add or remove a local tag (`{ jid, tag, add }`); allowed in safe mode |
 | `POST` | `/api/tags/rename` | Rename a tag on every chat (`{ from, to }`); merges when `to` already exists |
 | `POST` | `/api/tags/delete` | Remove a tag from every chat (`{ tag }`) |
@@ -431,7 +433,7 @@ The UI is just a client of a small local API, so you can script against it too. 
 
 JSON responses share the shape `{ success, data, error }`. The seven send and schedule routes refuse to run without `confirm: true`. In safe mode, sends, reactions, scheduling, mark-read, alias and backfill all answer `403`. A command that can't get wacli's store lock answers `503` with `"code": "STORE_LOCKED"`.
 
-While asleep, a route that reads from wacli answers `409` with `"code": "ASLEEP"` instead of running it: health, chats, messages, calls, export, coverage, contacts, groups and search. `GET /api/media/content` serves only what's already on disk. A route that writes through wacli (a send, reaction, mark-read, alias, backfill, media download or daemon restart) wakes the app first.
+While asleep, a route that reads from wacli answers `409` with `"code": "ASLEEP"` instead of running it: health, chats, messages, edit history, calls, export, coverage, contacts, groups, Lists and search. `GET /api/media/content` serves only what's already on disk. A route that writes through wacli (a send, reaction, mark-read, alias, backfill, media download or daemon restart) wakes the app first.
 
 </details>
 
