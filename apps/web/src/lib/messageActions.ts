@@ -1,7 +1,11 @@
 import type { UnifiedMessage } from '../types.ts';
 
-/** What can be done to a message that already exists. */
-export type MessageActionKind = 'edit' | 'delete' | 'forward';
+/**
+ * What can be done to a message that already exists: change it, or (wacli
+ * 0.28+) read what it said before an edit, or ask the phone for the messages
+ * just before it.
+ */
+export type MessageActionKind = 'edit' | 'delete' | 'forward' | 'history' | 'fill-gap';
 
 /**
  * How long WhatsApp lets you edit a text after sending it (whatsmeow's
@@ -49,6 +53,15 @@ export function canUnsend(msg: UnifiedMessage, nowMs: number = Date.now()): bool
 
 export function canDeleteForMe(msg: UnifiedMessage): boolean {
   return isActionable(msg);
+}
+
+/**
+ * A message the local store holds, which `history backfill --before` can
+ * anchor on. A reaction is stored too, but is no point in a thread to fill
+ * before, and a pending send has no WhatsApp id yet.
+ */
+export function canFillGapBefore(msg: UnifiedMessage): boolean {
+  return Boolean(msg.msgId) && !msg.reactionToId && msg.deliveryStatus !== 'pending';
 }
 
 /** Text, or media wacli still has the keys for; anything else it refuses itself. */

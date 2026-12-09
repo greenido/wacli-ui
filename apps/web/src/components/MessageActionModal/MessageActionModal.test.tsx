@@ -15,9 +15,21 @@ const getChats = vi.hoisted(() => vi.fn());
 const editMessage = vi.hoisted(() => vi.fn());
 const deleteMessage = vi.hoisted(() => vi.fn());
 const forwardMessage = vi.hoisted(() => vi.fn());
+const getMessageEdits = vi.hoisted(() => vi.fn());
+const backfillHistory = vi.hoisted(() => vi.fn());
 
 vi.mock('../../api/client.ts', () => ({
-  api: { getMode, getHealth, getSleep, getChats, editMessage, deleteMessage, forwardMessage },
+  api: {
+    getMode,
+    getHealth,
+    getSleep,
+    getChats,
+    editMessage,
+    deleteMessage,
+    forwardMessage,
+    getMessageEdits,
+    backfillHistory,
+  },
   ApiClientError: class extends Error {},
 }));
 
@@ -228,6 +240,50 @@ describe('MessageActionModal', () => {
 
       expect(screen.getByRole('option', { name: /Charles Babbage/ })).toHaveAttribute('aria-selected', 'true');
       expect(forwardMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('history', () => {
+    it('lists what an edited message said before', async () => {
+      getMessageEdits.mockResolvedValue([
+        { revision: 2, writtenAt: null, replacedAt: '2026-12-08T10:01:00.000Z', text: 'see you at 8', mediaCaption: '', truncated: false },
+        { revision: 1, writtenAt: null, replacedAt: '2026-12-08T10:00:00.000Z', text: 'see you at 7', mediaCaption: '', truncated: true },
+      ]);
+      open('history', msg({ edited: true }));
+
+      expect(await screen.findByText('see you at 8')).toBeInTheDocument();
+      expect(screen.getByText('see you at 7')).toBeInTheDocument();
+      expect(screen.getByText(/cut at 16 KB/)).toBeInTheDocument();
+      expect(getMessageEdits).toHaveBeenCalledWith({ chat: ADA, id: 'MSG000001' });
+    });
+
+    it('says plainly when wacli kept nothing', async () => {
+      getMessageEdits.mockResolvedValue([]);
+      open('history', msg({ edited: true }));
+
+      expect(await screen.findByText(/No earlier versions stored/)).toBeInTheDocument();
+    });
+  });
+
+  describe('fill-gap', () => {
+    it('asks the phone for what came before this message, and says what arrived', async () => {
+      const user = userEvent.setup();
+      backfillHistory.mockResolvedValue({ chat: ADA, requested: 100, details: { messages_added: 12 } });
+      open('fill-gap');
+      await live();
+
+      await user.click(screen.getByRole('button', { name: 'ASK YOUR PHONE' }));
+
+      expect(backfillHistory).toHaveBeenCalledWith({ chat: ADA, count: 100, before: 'MSG000001' });
+      expect(await screen.findByText('Added 12 messages to the thread.')).toBeInTheDocument();
+    });
+
+    it('is refused in safe mode', async () => {
+      getMode.mockResolvedValue({ readOnly: true });
+      open('fill-gap');
+      await waitFor(() => expect(localStorage.getItem('wacli_safe_mode')).toBe('true'));
+
+      expect(screen.getByRole('button', { name: 'ASK YOUR PHONE' })).toBeDisabled();
     });
   });
 

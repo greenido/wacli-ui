@@ -85,6 +85,9 @@ export const ThreadView: React.FC = () => {
   const queryClient = useQueryClient();
 
   const { data: health } = useHealth();
+  // Booleans, so the memoised rows are not redrawn by every health poll.
+  const canShowEdits = health?.wacliCapabilities?.editHistory === true;
+  const canFillGap = health?.wacliCapabilities?.backfillBefore === true;
 
   // Asleep, nothing reaches wacli: what is on screen stays as it was.
   const { awake } = useSleepMode();
@@ -603,6 +606,8 @@ export const ThreadView: React.FC = () => {
                   onReact={onReact}
                   onJumpToMessage={onJumpToMessage}
                   onMessageAction={onMessageAction}
+                  canShowEdits={canShowEdits}
+                  canFillGap={canFillGap}
                 />
               </React.Fragment>
             );

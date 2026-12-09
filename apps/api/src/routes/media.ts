@@ -35,6 +35,8 @@ export function describeDownloadFailure(err: unknown): { reason: string; expecte
   if (isStoreLockMessage(message)) return { reason: 'store-locked', expected: true };
   if (parseHttpStatus(message) === 403) return { reason: 'expired-on-whatsapp', expected: true };
   if (message.includes('no rows in result set')) return { reason: 'not-in-local-store', expected: true };
+  // Over wacli's default cap: left for the operator to ask for (see downloadLimits).
+  if (message.includes('media too large')) return { reason: 'too-large', expected: true };
   if (isTransientFailure(message)) return { reason: 'whatsapp-unreachable', expected: false };
 
   return { reason: 'unknown', expected: false };
@@ -59,6 +61,27 @@ function describePhoneRecoveryFailure(message: string): string | null {
   }
   if (status === 'not_on_phone') return 'Your phone no longer has this file either.';
   return null;
+}
+
+/**
+ * How big a download may be, and how long it may take.
+ *
+ * wacli stops at 100 MiB unless told otherwise; 0.28 streams downloads to disk
+ * and takes `--max-size-mb` up to 2048, WhatsApp's own limit. The raised cap is
+ * only for a download the operator asked for: a click on Download or Retry. A
+ * thread's own loading (an image drawn, a video's metadata read) keeps wacli's
+ * default, or opening a chat could start pulling gigabytes.
+ */
+const AUTO_DOWNLOAD_TIMEOUT_MS = 60_000;
+const EXPLICIT_DOWNLOAD_MAX_MB = '2048';
+/** 2 GiB at a slow ~3 MB/s, with room to spare. */
+const EXPLICIT_DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
+
+async function downloadLimits(explicit: boolean): Promise<{ args: string[]; timeoutMs: number }> {
+  if (!explicit || !(await wacliSupports('largeMediaDownload'))) {
+    return { args: [], timeoutMs: AUTO_DOWNLOAD_TIMEOUT_MS };
+  }
+  return { args: ['--max-size-mb', EXPLICIT_DOWNLOAD_MAX_MB], timeoutMs: EXPLICIT_DOWNLOAD_TIMEOUT_MS };
 }
 
 interface RawMediaDownloadResponse {
@@ -195,7 +218,8 @@ export function createMediaRouter(processManager: WacliProcessManager): Router {
       }
 
       const outputDir = getMediaOutputDir();
-      const args = ['media', 'download', '--chat', chat, '--id', id, '--output', outputDir];
+      const limits = await downloadLimits(true);
+      const args = ['media', 'download', '--chat', chat, '--id', id, '--output', outputDir, ...limits.args];
       let result: RawMediaDownloadResponse;
 
       if (fromPhone === true) {
@@ -227,7 +251,7 @@ export function createMediaRouter(processManager: WacliProcessManager): Router {
           result = await processManager.runDelegated((lock) =>
             execWacli<RawMediaDownloadResponse>([...args, '--retry-on-phone'], {
               allowMutation: true,
-              timeoutMs: 60000,
+              timeoutMs: limits.timeoutMs,
               ...lock,
             })
           );
@@ -247,7 +271,7 @@ export function createMediaRouter(processManager: WacliProcessManager): Router {
           // remembered failure would make the Retry button look broken.
           result = await mediaDownloads.run(
             `${chat}:${id}`,
-            () => execWacli<RawMediaDownloadResponse>(args, { timeoutMs: 60000 }),
+            () => execWacli<RawMediaDownloadResponse>(args, { timeoutMs: limits.timeoutMs }),
             { ignoreFailureCache: true }
           );
         } catch (err) {
@@ -324,11 +348,18 @@ export function createMediaRouter(processManager: WacliProcessManager): Router {
       if ((!filePath || !fs.existsSync(filePath)) && chat && id) {
         try {
           const outputDir = getMediaOutputDir();
-          const args = ['media', 'download', '--chat', chat, '--id', id, '--output', outputDir];
+          // A Download link is a click, so it gets the raised cap; an inline
+          // load is the thread drawing itself and keeps wacli's default.
+          const limits = await downloadLimits(isDownload);
+          const args = ['media', 'download', '--chat', chat, '--id', id, '--output', outputDir, ...limits.args];
           // Every attachment in a freshly opened thread lands here at once, so
           // this is the path that has to be capped, deduped and cached.
-          const result = await mediaDownloads.run(`${chat}:${id}`, () =>
-            execWacli<RawMediaDownloadResponse>(args, { timeoutMs: 60000 })
+          const result = await mediaDownloads.run(
+            `${chat}:${id}`,
+            () => execWacli<RawMediaDownloadResponse>(args, { timeoutMs: limits.timeoutMs }),
+            // A file too big to load inline is remembered as failed; the click
+            // that asks for it anyway must still reach wacli.
+            { ignoreFailureCache: isDownload }
           );
 
           if (result && typeof result === 'object') {

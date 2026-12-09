@@ -178,6 +178,27 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
           </div>
         )}
 
+        {!sleeping && health?.syncTransport && (
+          <div className="flex items-center justify-between text-[11px] text-mc-textMuted">
+            <span>CONNECTION</span>
+            <span
+              className={
+                !health.syncTransport.healthy
+                  ? 'text-mc-danger'
+                  : health.syncTransport.error
+                    ? 'text-mc-safe'
+                    : 'text-mc-live'
+              }
+              title={
+                health.syncTransport.error ??
+                `WhatsApp answered the sync daemon at ${new Date(health.syncTransport.checkedAt).toLocaleTimeString()}`
+              }
+            >
+              {!health.syncTransport.healthy ? 'NOT ANSWERING' : health.syncTransport.error ? 'SLOW' : 'ANSWERING'}
+            </span>
+          </div>
+        )}
+
         {!sleeping && typeof health?.processPid === 'number' && (
           <div className="flex items-center justify-between text-[11px] text-mc-textMuted">
             <span>PID</span>

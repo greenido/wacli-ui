@@ -29,6 +29,16 @@ function health(wacliUpdate: MissionControlStatus['wacliUpdate']): MissionContro
     storeLockHeld: false,
     storeLockHolderPid: null,
     wacliUpdate,
+    syncTransport: null,
+    wacliCapabilities: {
+      readBoundary: false,
+      phoneMediaRecovery: false,
+      changeFeed: false,
+      syncHealth: false,
+      editHistory: false,
+      backfillBefore: false,
+      largeMediaDownload: false,
+    },
   };
 }
 

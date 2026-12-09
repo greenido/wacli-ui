@@ -3,7 +3,8 @@ import { execWacli, WacliCommandError } from '../wacli/commands.js';
 import { bookmarkStore } from '../wacli/bookmarks.js';
 import { normalizeMessage } from '../wacli/normalize.js';
 import { fetchGroupNames, withGroupSubject } from '../wacli/group-names.js';
-import type { RawMessage, UnifiedMessage } from '../types.js';
+import { wacliSupports } from '../wacli/capabilities.js';
+import type { MessageRevision, RawMessage, UnifiedMessage } from '../types.js';
 import { queryLimit, queryString } from './query.js';
 
 interface RawMessagesListResponse {
@@ -40,6 +41,33 @@ const EXPORT_MAX_LIMIT = 5000;
 
 /** How `messages show` says the store has no such message. */
 const NOT_STORED = /no rows in result set|not found/i;
+
+/** One row of `messages edits --json` (wacli 0.28). */
+interface RawMessageRevision {
+  revision?: number;
+  version_at?: number;
+  replaced_at?: number;
+  text?: string;
+  media_caption?: string;
+  truncated?: boolean;
+}
+
+/** wacli's store keeps seconds; a millisecond value is read as such rather than as year 50000. */
+function isoFromUnix(value: number | undefined): string | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
+  return new Date(value > 1e12 ? value : value * 1000).toISOString();
+}
+
+export function normalizeRevision(raw: RawMessageRevision): MessageRevision {
+  return {
+    revision: typeof raw.revision === 'number' ? raw.revision : 0,
+    writtenAt: isoFromUnix(raw.version_at),
+    replacedAt: isoFromUnix(raw.replaced_at),
+    text: raw.text ?? '',
+    mediaCaption: raw.media_caption ?? '',
+    truncated: raw.truncated === true,
+  };
+}
 
 export function createMessagesRouter(): Router {
   const router = Router();
@@ -128,6 +156,35 @@ export function createMessagesRouter(): Router {
       const message = normalizeMessage(raw);
       message.bookmarked = Boolean(message.msgId) && bookmarkStore.has(message.msgId);
       res.json({ success: true, data: message, error: null });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // GET /api/messages/edits - what an edited message said before, newest first
+  router.get('/messages/edits', async (req, res, next) => {
+    try {
+      const chat = queryString(req, 'chat');
+      const id = queryString(req, 'id');
+      if (!chat || !id) {
+        res.status(400).json({
+          success: false,
+          data: null,
+          error: 'Query parameters "chat" (JID) and "id" are required.',
+        });
+        return;
+      }
+      if (!(await wacliSupports('editHistory'))) {
+        res.status(501).json({
+          success: false,
+          data: null,
+          error: 'Earlier versions of edited messages need wacli 0.28 or later.',
+        });
+        return;
+      }
+
+      const raw = await execWacli<RawMessageRevision[] | null>(['messages', 'edits', '--chat', chat, '--id', id]);
+      res.json({ success: true, data: (raw ?? []).map(normalizeRevision), error: null });
     } catch (err) {
       next(err);
     }

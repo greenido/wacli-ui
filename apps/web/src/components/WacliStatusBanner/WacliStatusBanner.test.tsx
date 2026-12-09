@@ -7,9 +7,10 @@ import type { SleepState } from '../../types.ts';
 
 const getHealth = vi.hoisted(() => vi.fn());
 const getSleep = vi.hoisted(() => vi.fn());
+const restartDaemon = vi.hoisted(() => vi.fn());
 
 vi.mock('../../api/client.ts', () => ({
-  api: { getHealth, getSleep },
+  api: { getHealth, getSleep, restartDaemon },
 }));
 
 /** A health reading that raises the banner whenever the app is awake. */
@@ -32,7 +33,7 @@ const notInstalledHealth = {
  * Seeds both answers, so the first render already has them: an assertion that
  * the banner is absent then means something, rather than racing the fetches.
  */
-function renderBanner(sleep: SleepState, health: typeof failingHealth = failingHealth) {
+function renderBanner(sleep: SleepState, health: Record<string, unknown> = failingHealth) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(['health'], health);
   client.setQueryData(['sleep'], sleep);
@@ -48,6 +49,25 @@ describe('WacliStatusBanner', () => {
     getHealth.mockReset();
     getSleep.mockReset();
     getHealth.mockResolvedValue(failingHealth);
+  });
+
+  it('offers a sync restart when the daemon’s connection stops answering', async () => {
+    const user = userEvent.setup();
+    restartDaemon.mockResolvedValue({ state: 'starting', pid: null });
+    const unresponsive = {
+      wacliInstalled: true,
+      wacliWorking: true,
+      statusSummary: 'sync_unresponsive',
+      statusMessage: 'The sync daemon says it is connected, but its WhatsApp connection is not answering.',
+      syncTransport: { healthy: false, checkedAt: '2026-12-09T10:00:00.000Z', connectionGeneration: null, error: 'timeout' },
+    };
+    // The banner refetches on mount; it must hear the same thing again.
+    getHealth.mockResolvedValue(unresponsive);
+    renderBanner({ sleeping: false, since: null }, unresponsive);
+
+    expect(screen.getByText('Sync Connection Not Answering')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /RESTART SYNC/ }));
+    expect(restartDaemon).toHaveBeenCalledTimes(1);
   });
 
   it('raises a diagnostic warning while awake', () => {

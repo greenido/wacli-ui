@@ -1,5 +1,6 @@
 import { checkWacliInstalled } from './commands.js';
 import { parseVersion } from './update-check.js';
+import type { WacliCapability } from '../types.js';
 
 /**
  * The first wacli release that has each flag the console uses when it can.
@@ -15,9 +16,19 @@ const SINCE = {
   phoneMediaRecovery: [0, 22, 0],
   /** `messages changes`, the content-free change feed. */
   changeFeed: [0, 22, 0],
-} as const satisfies Record<string, readonly [number, number, number]>;
+  /** `sync health`, a probe of the running daemon's WhatsApp connection. */
+  syncHealth: [0, 28, 0],
+  /** `messages edits`, the earlier versions of an edited message. */
+  editHistory: [0, 28, 0],
+  /** `history backfill --before`, which fills a gap before a stored message. */
+  backfillBefore: [0, 28, 0],
+  /** `media download --max-size-mb`, a download cap above the default 100 MiB. */
+  largeMediaDownload: [0, 28, 0],
+} as const satisfies Record<WacliCapability, readonly [number, number, number]>;
 
-export type WacliCapability = keyof typeof SINCE;
+// The names live in types.ts, which the web app mirrors; `satisfies` above
+// keeps this table and that list the same.
+export type { WacliCapability };
 
 /** Whether `version` (as `wacli --version` prints it) is at least `since`. */
 export function versionAtLeast(
@@ -42,4 +53,13 @@ export function versionAtLeast(
 export async function wacliSupports(capability: WacliCapability): Promise<boolean> {
   const installed = await checkWacliInstalled();
   return installed.installed && versionAtLeast(installed.version, SINCE[capability]);
+}
+
+/** Every capability, answered for one version: what the console reports to the web app. */
+export function capabilitiesOf(version: string | null): Record<WacliCapability, boolean> {
+  const out = {} as Record<WacliCapability, boolean>;
+  for (const [name, since] of Object.entries(SINCE) as [WacliCapability, readonly [number, number, number]][]) {
+    out[name] = versionAtLeast(version, since);
+  }
+  return out;
 }
