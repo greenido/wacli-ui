@@ -21,6 +21,8 @@ const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'wacli-test-'));
 
 process.env.WACLI_DB_FILE = path.join(sandbox, 'mission-control.db');
 process.env.WACLI_STORE_DIR = path.join(sandbox, 'store');
+// The suite calls every route; this one would otherwise fetch from GitHub.
+process.env.WACLI_PROJECT_STATS = '0';
 
 fs.mkdirSync(path.join(sandbox, 'store', 'media'), { recursive: true });
 

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { X, LifeBuoy, Keyboard, BookOpen } from 'lucide-react';
+import { X, LifeBuoy, Keyboard, BookOpen, Activity } from 'lucide-react';
 import { useAppStore } from '../../store/appStore.ts';
 import { useModalDialog } from '../../hooks/useModalDialog.ts';
 import { SHORTCUT_SECTIONS, resolveChord } from '../../lib/shortcuts.ts';
+import { ProjectPulseTab } from './ProjectPulseTab.tsx';
 
 /** One key, drawn as a key. */
 const Key: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -223,7 +224,7 @@ const ShortcutsTab: React.FC = () => (
 export const HelpModal: React.FC = () => {
   const activeModal = useAppStore((s) => s.activeModal);
   const setActiveModal = useAppStore((s) => s.setActiveModal);
-  const [tab, setTab] = useState<'guide' | 'keys'>('guide');
+  const [tab, setTab] = useState<'guide' | 'keys' | 'pulse'>('guide');
 
   const dialogRef = useModalDialog<HTMLDivElement>(activeModal === 'help', () =>
     setActiveModal(null)
@@ -234,6 +235,7 @@ export const HelpModal: React.FC = () => {
   const tabs = [
     { id: 'guide' as const, label: 'USING MISSION CONTROL', icon: BookOpen },
     { id: 'keys' as const, label: 'KEYBOARD', icon: Keyboard },
+    { id: 'pulse' as const, label: 'PROJECT PULSE', icon: Activity },
   ];
 
   return (
@@ -243,7 +245,10 @@ export const HelpModal: React.FC = () => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="help-title"
-        className="bg-mc-surface border border-mc-border rounded shadow-2xl w-full max-w-2xl flex flex-col max-h-[85vh] font-sans"
+        className={`bg-mc-surface border border-mc-border rounded shadow-2xl w-full flex flex-col max-h-[85vh] font-sans ${
+          // The charts want the room; the guide reads better at its narrower width.
+          tab === 'pulse' ? 'max-w-3xl' : 'max-w-2xl'
+        }`}
       >
         {/* Header */}
         <div className="p-4 border-b border-mc-border flex items-center justify-between">
@@ -285,7 +290,9 @@ export const HelpModal: React.FC = () => {
 
         {/* Content */}
         <div className="p-5 overflow-y-auto">
-          {tab === 'guide' ? <GuideTab /> : <ShortcutsTab />}
+          {tab === 'guide' && <GuideTab />}
+          {tab === 'keys' && <ShortcutsTab />}
+          {tab === 'pulse' && <ProjectPulseTab />}
         </div>
 
         {/* Footer */}

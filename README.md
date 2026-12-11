@@ -236,7 +236,7 @@ Drag either splitter to resize a rail, and double-click it to snap back. The wid
 
 - A **status banner** tells "wacli isn't installed" apart from "wacli isn't paired", "another wacli process (pid 1234) holds the store lock", "the daemon is still starting" and "the backend is unreachable", and offers a next step for each.
 - **Settings & Diagnostics** (`,`) shows the wacli binary and version, daemon state, PID and heartbeat, pairing and linked JID, FTS5 availability and store counts, plus **Restart Daemon** and the notifications switch.
-- **Help** (`?`) explains each pane, safe mode, and where history stops, and lists every shortcut. The shortcut table is rendered from the same catalogue the key handler uses ([`shortcuts.ts`](apps/web/src/lib/shortcuts.ts)), so the docs can't drift away from the bindings.
+- **Help** (`?`) explains each pane, safe mode, and where history stops, and lists every shortcut. The shortcut table is rendered from the same catalogue the key handler uses ([`shortcuts.ts`](apps/web/src/lib/shortcuts.ts)), so the docs can't drift away from the bindings. Its **Project pulse** tab charts how the project itself is doing: npm downloads per day with a 7-day average, which versions people run, GitHub stars, repo traffic and where visitors come from. Hover a chart for the day's numbers, use the arrow keys to walk through it, or flip any chart to a table.
 - The daemon is **supervised**: backoff restarts, heartbeat checks, and exactly one daemon at a time, even when a crash and a Restart click race each other.
 
 ---
@@ -331,7 +331,7 @@ Mission Control holds a live WhatsApp session and has no login screen. So its wh
 - **Signed webhooks.** The daemon's events are signed with HMAC-SHA256 using a secret generated fresh on every start and checked in constant time. The secret only ever appears in logs as `<redacted>`.
 - **One console per database.** A second Mission Control pointed at the same database refuses to start and says why: two would each send every scheduled message. While it runs, the server keeps the database file to itself, so tools such as the `sqlite3` shell can open it only after it stops. To run two consoles, give each its own `WACLI_DB_FILE`.
 - **No store, no start.** If its database can't be opened, the API refuses to boot rather than guess. Safe mode lives in that file, and a server that couldn't read it would be answering "may I send?" from a compiled-in default instead of from you.
-- **No middleman.** Mission Control has no server of its own to relay through. Every operation runs against your local wacli, which talks to WhatsApp; exports download straight to your browser; notifications are raised by your own browser. Even the fonts (IBM Plex) ship with the app, so loading the console doesn't send a single request off your machine.
+- **No middleman.** Mission Control has no server of its own to relay through. Every operation runs against your local wacli, which talks to WhatsApp; exports download straight to your browser; notifications are raised by your own browser. Even the fonts (IBM Plex) ship with the app, so loading the console doesn't send a single request off your machine. Two things do reach out, both to GitHub, both carrying nothing about you or your chats, and both with an off switch: the wacli update check (`WACLI_UPDATE_CHECK=0`), and Help > Project pulse, which downloads one public stats file only when you open that tab (`WACLI_PROJECT_STATS=0`). The server makes those requests, never the page, so the page's CSP stays locked to Mission Control itself.
 - **Logs mind their manners.** What you send appears as `--message <redacted>` or `--caption <redacted>` wherever a command is logged or quoted in an error, including a failed scheduled message's stored reason and the activity log. Incoming message bodies stay out of the logs unless you set `WACLI_LOG_WEBHOOK_PAYLOADS=1`. Nothing is written to disk without `LOG=1`, and run logs older than 3 days are deleted at startup.
 - **The activity log expires too.** It records who you messaged and what you said, so it lives in a database file created `0600`, and entries older than 90 days are deleted at startup.
 - **Queued files stay private.** Attachments waiting for Send Later sit in `~/.wacli-mission-control/scheduled-files/` (mode `0700`) and are deleted once they're done.
@@ -352,6 +352,8 @@ Mission Control reads a `.env` file from the directory you start it in (`apps/ap
 | `WACLI_POST_SEND_WAIT` | `500ms` | Passed to wacli's `--post-send-wait` on every send |
 | `WACLI_SEND_SPACING` | `1ms` | Passed to `wacli sync --send-spacing` (wacli 0.15.1+). The daemon then drops a queued send or read receipt the console has stopped waiting for, instead of running it late. A range such as `2s-5s` also paces sends; empty leaves the flag off |
 | `WACLI_UPDATE_CHECK` | `1` | Twice a day, asks GitHub for the latest wacli release and, if yours is older, says so in the log and in a dismissible notice with the upgrade command. It never upgrades anything. `0` skips the request |
+| `WACLI_PROJECT_STATS` | `1` | Opening Help > Project pulse downloads the project's public stats file from GitHub (cached for an hour). Nothing is fetched until the tab is opened. `0` turns the tab off and never makes the request |
+| `WACLI_PROJECT_STATS_URL` | this repo's `stats` branch | Where Project pulse reads `stats.json`, for a fork that publishes its own. Must be `https`, or `http` to `127.0.0.1`/`localhost` |
 | `WACLI_DB_FILE` | `~/.wacli-mission-control/mission-control.db` | Where safe mode, the scheduled queue, the activity log, bookmarks, tags and sleep state live |
 | `WACLI_LOG_WEBHOOK_PAYLOADS` | `0` | `1` logs full inbound webhook payloads. Off by default, so message bodies and contact details stay out of log files |
 | `LOG` | `0` | `1` also writes `~/.wacli-mission-control/logs/run-<timestamp>.log`. Events always go to the terminal |
@@ -412,6 +414,7 @@ The UI is just a client of a small local API, so you can script against it too. 
 | `POST` | `/api/templates/:id` | Edit a quick reply (`{ name, body }`) |
 | `DELETE` | `/api/templates/:id` | Delete a quick reply |
 | `POST` | `/api/templates/:id/use` | Record that a quick reply was used, which moves it to the top |
+| `GET` | `/api/project-stats` | The project's public npm and GitHub numbers for Help > Project pulse, fetched from GitHub on request and cached for an hour (`enabled: false` when `WACLI_PROJECT_STATS=0`) |
 | `POST` | `/api/send/text` | Send a text or a reply (`{ to, message, replyTo?, confirm: true }`) |
 | `POST` | `/api/send/file` | Send a file (`multipart/form-data`: `file`, `to`, `caption?`, `replyTo?`, `confirm`) |
 | `POST` | `/api/send/status` | Post a status (`multipart/form-data` or JSON: `message?`, `backgroundColor?` (`#RRGGBB`), `font?`, `file?` (photo or video), `confirm`) |
@@ -514,7 +517,7 @@ npm run dev
 | `npm start` | Run the built API, which also serves the built UI on `:3002` |
 | `npm run build:start` | Build, then start |
 | `npm run preview` | Preview the web build with Vite on `:4174` |
-| `npm test` | Every test in both workspaces (Vitest) |
+| `npm test` | Every test in both workspaces (Vitest), plus the stats collector's (`node --test`) |
 | `npm run test -w @wacli/api` | Just the API's tests (or `-w @wacli/web` for the UI's) |
 | `npm run typecheck` | TypeScript checks for both workspaces |
 | `npm run lint` / `npm run lint:fix` | ESLint, and its tidy-up mode |
@@ -527,6 +530,17 @@ apps/api/    Express API: routes, the wacli supervisor, scheduler and WebSocket 
 apps/web/    The React console
 bin/cli.js   What `npx wacli-mission-control` runs
 docs/        The PRD and design notes
+scripts/     Repo tooling that never ships, such as the stats collector
+```
+
+### Project stats
+
+npm shows downloads for the last week; GitHub keeps repo traffic for only 14 days. So the **Project stats** workflow ([`stats.yml`](.github/workflows/stats.yml)) runs once a day, collects npm downloads (daily and per version), stars, forks, views, clones and referrers with [`collect-stats.mjs`](scripts/stats/collect-stats.mjs), and commits them to `stats.json` on the `stats` branch, a branch with no code on it. Old traffic stays in that file after GitHub forgets it. Help > Project pulse draws its charts from the same file.
+
+GitHub's traffic API wants a token with push access, which the workflow's own token doesn't have. Create a fine-grained token for this repository only, with **Administration: Read-only**, and save it as the `STATS_TOKEN` Actions secret. Without it, the workflow still records npm downloads and stars. To collect now instead of waiting for 06:17 UTC, run the workflow by hand from the Actions tab. To try it locally:
+
+```bash
+node scripts/stats/collect-stats.mjs /tmp/stats.json
 ```
 
 ### Releasing
