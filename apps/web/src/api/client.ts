@@ -17,6 +17,7 @@ import type {
   WaitingList,
   ChangesAnswer,
   CallRecord,
+  ProjectStatsAnswer,
 } from '../types.ts';
 import type { ChatStateAction, ChatStateChange } from '../lib/chatState.ts';
 
@@ -541,6 +542,12 @@ export const api = {
 
   getBookmarks: (params?: { chat?: string; limit?: number }) =>
     request<BookmarkEntry[]>('/api/messages/bookmarks', {}, params),
+
+  /**
+   * The project's public npm and GitHub numbers. The API fetches them from
+   * GitHub on this call only, and caches them for an hour.
+   */
+  getProjectStats: () => request<ProjectStatsAnswer>('/api/project-stats'),
 
   /** Sent messages with no reply since, longest wait first. */
   getWaiting: (params?: { limit?: number }) => request<WaitingList>('/api/waiting', {}, params),

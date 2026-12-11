@@ -83,6 +83,8 @@ export const SLEEP_ROUTES = {
     // Serves what is already on disk, and makes its own call about the wacli
     // download it would otherwise fall back to (see routes/media.ts).
     'GET /api/media/content',
+    // The project's public npm and GitHub numbers: no wacli, no WhatsApp.
+    'GET /api/project-stats',
   ],
 } as const satisfies Record<string, readonly string[]>;
 

@@ -392,3 +392,30 @@ export interface WhatsAppList {
   /** The chats in it. */
   chatJids: string[];
 }
+
+/**
+ * The project's public numbers for Help > Project pulse: npm downloads and
+ * GitHub stars and traffic, collected daily by the repo's stats workflow and
+ * fetched by the API only when the tab is opened. See apps/api/src/project-stats.ts.
+ */
+export interface ProjectStats {
+  updatedAt: string;
+  packageName: string;
+  repo: string;
+  npm: {
+    daily: { day: string; downloads: number }[];
+    /** Downloads per version over the last 7 days. */
+    versions: { asOf: string; downloads: Record<string, number> } | null;
+  };
+  github: {
+    snapshots: { day: string; stars: number; forks: number; watchers: number; openIssues: number }[];
+    views: { day: string; count: number; uniques: number }[];
+    clones: { day: string; count: number; uniques: number }[];
+    /** Top referring sites over GitHub's last 14 days. */
+    referrers: { asOf: string; items: { referrer: string; count: number; uniques: number }[] } | null;
+  };
+}
+
+export type ProjectStatsAnswer =
+  | { enabled: false; stats: null; fetchedAt: null }
+  | { enabled: true; stats: ProjectStats; fetchedAt: string };
