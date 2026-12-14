@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { compactUrls, parseHttpStatus, isTransientFailure } from '../wacli/failures.js';
+import {
+  compactUrls,
+  parseHttpStatus,
+  isTransientFailure,
+  mediaUploadStatus,
+  isRetryableUploadStatus,
+} from '../wacli/failures.js';
 import { describeDownloadFailure } from '../routes/media.js';
 
 /**
@@ -132,5 +138,26 @@ describe('describeDownloadFailure', () => {
 
   it('falls back to unknown only for something genuinely unrecognised', () => {
     expect(describeDownloadFailure(new Error('segmentation fault')).reason).toBe('unknown');
+  });
+});
+
+describe('mediaUploadStatus', () => {
+  it("reads the status out of whatsmeow's upload refusal", () => {
+    expect(mediaUploadStatus('upload failed with status code 400')).toBe(400);
+    expect(mediaUploadStatus('WacliCommandError: upload failed with status code 429')).toBe(429);
+  });
+
+  it('ignores failures that are not upload refusals', () => {
+    expect(mediaUploadStatus('download failed with status code 403')).toBeNull();
+    expect(mediaUploadStatus('failed to execute request: EOF')).toBeNull();
+  });
+});
+
+describe('isRetryableUploadStatus', () => {
+  it('retries a 400 and server errors, but backs off from a 429', () => {
+    expect(isRetryableUploadStatus(400)).toBe(true);
+    expect(isRetryableUploadStatus(503)).toBe(true);
+    expect(isRetryableUploadStatus(429)).toBe(false);
+    expect(isRetryableUploadStatus(403)).toBe(false);
   });
 });

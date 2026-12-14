@@ -25,10 +25,11 @@ vi.mock('../wacli/commands.js', async (importOriginal) => {
 });
 
 import { createApp } from '../index.js';
-import { POST_SEND_WAIT } from '../wacli/commands.js';
+import { POST_SEND_WAIT, WacliCommandError } from '../wacli/commands.js';
 import { WacliProcessManager } from '../wacli/process-manager.js';
 import { modeManager } from '../wacli/mode.js';
 import { scheduledFilesDir, scheduler } from '../wacli/scheduler.js';
+import { sendFileTiming } from '../routes/send.js';
 
 describe('Send Endpoints & Guardrails', () => {
   const pm = new WacliProcessManager({ apiPort: 3002 });
@@ -319,6 +320,74 @@ describe('Send responses carry the ID the console needs to jump', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.sent).toBe(true);
     expect(res.body.data.messageId).toBeNull();
+  });
+});
+
+/**
+ * WhatsApp's media server sometimes answers an upload with a 400 that clears on
+ * its own, and whatsmeow neither retries nor says why. The upload fails before
+ * any message exists, so one retry cannot send the file twice.
+ */
+describe('A file send the media server refuses', () => {
+  const pm = new WacliProcessManager({ apiPort: 3002 });
+  const app = createApp(pm);
+  const refused = (status: number) =>
+    new WacliCommandError(`upload failed with status code ${status}`, 1);
+  const sendPhoto = () =>
+    request(app)
+      .post('/api/send/file')
+      .field('to', '15550100001@s.whatsapp.net')
+      .field('confirm', 'true')
+      .attach('file', Buffer.from('\x89PNG\r\n\x1a\n'), 'photo.png');
+
+  beforeEach(() => {
+    modeManager.setReadOnly(false);
+    execWacliMock.mockReset();
+    sendFileTiming.uploadRetryDelayMs = 0;
+  });
+
+  it('retries a 400 once and reports the send that went through', async () => {
+    execWacliMock.mockRejectedValueOnce(refused(400)).mockResolvedValueOnce({ sent: true, id: '3EB0RETRY' });
+
+    const res = await sendPhoto();
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.messageId).toBe('3EB0RETRY');
+    expect(execWacliMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('explains a refusal that survives the retry instead of a bare 500', async () => {
+    execWacliMock.mockRejectedValue(refused(400));
+    const before = fs.readdirSync(uploadDir);
+
+    const res = await sendPhoto();
+
+    expect(res.status).toBe(502);
+    expect(res.body.code).toBe('MEDIA_UPLOAD_FAILED');
+    expect(res.body.error).toContain('HTTP 400');
+    expect(res.body.error).toContain('Nothing was sent');
+    expect(execWacliMock).toHaveBeenCalledTimes(2);
+    expect(fs.readdirSync(uploadDir)).toEqual(before);
+  });
+
+  it('does not retry a 429, which asks for a back-off', async () => {
+    execWacliMock.mockRejectedValue(refused(429));
+
+    const res = await sendPhoto();
+
+    expect(res.status).toBe(502);
+    expect(res.body.error).toContain('rate-limiting');
+    expect(execWacliMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves other failures alone', async () => {
+    execWacliMock.mockRejectedValue(new WacliCommandError('recipient not on WhatsApp', 1));
+
+    const res = await sendPhoto();
+
+    expect(res.status).toBe(500);
+    expect(res.body.error).toBe('recipient not on WhatsApp');
+    expect(execWacliMock).toHaveBeenCalledTimes(1);
   });
 });
 

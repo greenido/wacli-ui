@@ -9,6 +9,7 @@ import { activityStore } from '../wacli/activity.js';
 import type { WacliProcessManager } from '../wacli/process-manager.js';
 import { sentMessageIdFrom } from '../wacli/normalize.js';
 import { wacliSupports } from '../wacli/capabilities.js';
+import { isRetryableUploadStatus, mediaUploadStatus } from '../wacli/failures.js';
 import { logger } from '../logger.js';
 import { queryString } from './query.js';
 
@@ -29,6 +30,22 @@ const upload = multer({
     fileSize: 100 * 1024 * 1024, // 100 MiB cap per wacli spec
   },
 });
+
+/**
+ * How long a file send waits before its one retry of a refused upload. An
+ * object so tests can shorten it; a live refusal cleared after about a minute,
+ * and a retry inside a few seconds only has to beat the brief ones.
+ */
+export const sendFileTiming = { uploadRetryDelayMs: 4000 };
+
+/** What the console shows when WhatsApp's media server would not take a file. */
+function uploadRefusalMessage(status: number): string {
+  if (status === 429) {
+    return 'WhatsApp is rate-limiting media uploads (HTTP 429). Nothing was sent; wait a few minutes before trying again.';
+  }
+  const tried = isRetryableUploadStatus(status) ? ', even after a retry' : '';
+  return `WhatsApp's media server refused the upload (HTTP ${status})${tried}. Nothing was sent; wait a minute and try again.`;
+}
 
 /** What `wacli send status --background-color` takes. */
 const STATUS_BACKGROUND = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -254,13 +271,30 @@ export function createSendRouter(processManager: WacliProcessManager): Router {
           status: 'pending',
         });
 
-        const result = await processManager.runDelegated((lock, handedOver) =>
-          execWacli<Record<string, unknown>>([...args, ...postSendWaitArgs(handedOver)], {
-            allowMutation: true,
-            timeoutMs: 120000,
-            ...lock,
-          })
-        );
+        const sendOnce = () =>
+          processManager.runDelegated((lock, handedOver) =>
+            execWacli<Record<string, unknown>>([...args, ...postSendWaitArgs(handedOver)], {
+              allowMutation: true,
+              timeoutMs: 120000,
+              ...lock,
+            })
+          );
+
+        let result: Record<string, unknown>;
+        try {
+          result = await sendOnce();
+        } catch (err) {
+          // The upload fails before wacli builds a message, so trying again
+          // cannot send the file twice.
+          const status = mediaUploadStatus(err instanceof Error ? err.message : String(err));
+          if (status === null || !isRetryableUploadStatus(status)) throw err;
+          logger.warn('send', 'Media upload refused; retrying once', {
+            status,
+            delayMs: sendFileTiming.uploadRetryDelayMs,
+          });
+          await new Promise((resolve) => setTimeout(resolve, sendFileTiming.uploadRetryDelayMs));
+          result = await sendOnce();
+        }
 
         const messageId = sentMessageIdFrom(result);
         activityStore.settle(logId, { status: 'success', messageId: messageId ?? undefined });
@@ -275,6 +309,17 @@ export function createSendRouter(processManager: WacliProcessManager): Router {
           error: null,
         });
       } catch (err) {
+        const raw = err instanceof Error ? err.message : String(err);
+        const uploadStatus = mediaUploadStatus(raw);
+        if (uploadStatus !== null) {
+          // whatsmeow's own wording left the console showing a bare "400" with
+          // no hint that nothing went out or that waiting is the fix.
+          const message = uploadRefusalMessage(uploadStatus);
+          if (logId) activityStore.settle(logId, { status: 'error', error: message });
+          logger.warn('send', 'Media upload refused', { status: uploadStatus });
+          res.status(502).json({ success: false, data: null, error: message, code: 'MEDIA_UPLOAD_FAILED' });
+          return;
+        }
         if (logId) {
           activityStore.settle(logId, {
             status: 'error',
