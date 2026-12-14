@@ -80,3 +80,27 @@ export function isTransientFailure(message: string): boolean {
   const compact = compactUrls(message);
   return TRANSIENT_PATTERNS.some((pattern) => pattern.test(compact));
 }
+
+/**
+ * The status WhatsApp's media server answered an upload with, as whatsmeow
+ * words it (`upload failed with status code N`), or null for any other
+ * failure. whatsmeow throws the response body away, so the status is all there
+ * is to go on — and the upload fails before any message is built, so a failure
+ * of this shape always means nothing was sent.
+ */
+export function mediaUploadStatus(message: string): number | null {
+  const match = /\bupload failed with status code (\d{3})\b/i.exec(message);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * Upload refusals worth one more try. A 400 is on the list because WhatsApp
+ * answers it for uploads that go through unchanged a little later (seen with
+ * a 25 KB PNG on 2026-12-14). 429 is not: it asks us to back off, and retrying
+ * straight away is what earned it.
+ */
+const RETRYABLE_UPLOAD_STATUSES = new Set([400, 408, 500, 502, 503, 504]);
+
+export function isRetryableUploadStatus(status: number): boolean {
+  return RETRYABLE_UPLOAD_STATUSES.has(status);
+}
