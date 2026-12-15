@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useWebSocket, wsReconnectDelay, WS_RECONNECT_BASE_MS, WS_RECONNECT_MAX_MS } from './useWebSocket.ts';
 import { NOTIFICATIONS_STORAGE_KEY } from '../lib/notifications.ts';
 import { useAppStore } from '../store/appStore.ts';
+import { useDozeStore } from '../store/dozeStore.ts';
 import { MARK_READ_DEBOUNCE_MS } from '../lib/chatRead.ts';
 import { flattenMessagePages, type MessagePages } from '../lib/messagePages.ts';
 import type { MissionControlEvent, UnifiedChat, UnifiedMessage } from '../types.ts';
@@ -345,6 +346,32 @@ describe('useWebSocket desktop notifications', () => {
     expect(FakeNotification.instances[0].options.body).toBe('the newest line');
 
     unmount();
+  });
+
+  it('pings for the open chat while the tab dozes, though not while the operator is looking', () => {
+    queryClient.setQueryData(['chats', '', 'all'], [chat()]);
+    useAppStore.setState({ selectedChat: chat() });
+    setTab('looking');
+    const { socket, unmount } = mount();
+
+    act(() => {
+      socket.emit({ type: 'message.new', data: message(), ts: '2026-09-01T11:00:00Z' });
+    });
+    expect(FakeNotification.instances).toHaveLength(0);
+
+    act(() => useDozeStore.setState({ dozingSince: '2026-09-01T10:55:00Z' }));
+    act(() => {
+      socket.emit({
+        type: 'message.new',
+        data: message({ msgId: 'MSG-2', text: 'are you there?' }),
+        ts: '2026-09-01T11:06:00Z',
+      });
+    });
+    expect(FakeNotification.instances).toHaveLength(1);
+
+    unmount();
+    resetTab();
+    useDozeStore.setState({ dozingSince: null });
   });
 
   it('stays silent when the operator has not opted in', () => {
@@ -847,6 +874,7 @@ describe('useWebSocket read receipts wait for the operator', () => {
 
   afterEach(() => {
     resetTab();
+    useDozeStore.setState({ dozingSince: null });
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -925,6 +953,28 @@ describe('useWebSocket read receipts wait for the operator', () => {
     await settle();
 
     expect(markChatRead).not.toHaveBeenCalled();
+
+    unmount();
+  });
+
+  it('holds the receipt while a visible tab dozes, and sends it on waking', async () => {
+    setTab('looking');
+    useDozeStore.setState({ dozingSince: '2026-09-01T10:55:00Z' });
+    const { socket, unmount } = mount();
+
+    act(() => {
+      socket.emit({ type: 'message.new', data: message(), ts: '2026-09-01T11:00:00Z' });
+    });
+    await settle();
+    expect(markChatRead).not.toHaveBeenCalled();
+    const rail = queryClient.getQueryData<UnifiedChat[]>(['chats', '', 'all'])!;
+    expect(rail[0]).toMatchObject({ unread: true, unreadCount: 1 });
+
+    act(() => useDozeStore.setState({ dozingSince: null }));
+    await settle();
+
+    await waitFor(() => expect(markChatRead).toHaveBeenCalledTimes(1));
+    expect(markChatRead).toHaveBeenCalledWith('alice@s.whatsapp.net', undefined);
 
     unmount();
   });

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useChangeFeed } from './useChangeFeed.ts';
 import { POLL_CHANGES_MS } from '../lib/queryOptions.ts';
 import { useAppStore } from '../store/appStore.ts';
+import { useDozeStore } from '../store/dozeStore.ts';
 import type { ChangesAnswer, SleepState } from '../types.ts';
 
 const getHealth = vi.hoisted(() => vi.fn());
@@ -60,6 +61,7 @@ describe('useChangeFeed', () => {
     getSleep.mockReset().mockResolvedValue(AWAKE);
     getChanges.mockReset();
     useAppStore.setState({ changeFeedLive: false });
+    useDozeStore.setState({ dozingSince: null });
   });
 
   afterEach(() => {
@@ -136,6 +138,22 @@ describe('useChangeFeed', () => {
     // What happened during the failure is still covered.
     expect(getChanges).toHaveBeenLastCalledWith('CKPT0');
     expect(useAppStore.getState().changeFeedLive).toBe(true);
+  });
+
+  it('stops asking while the tab dozes, and picks up from its checkpoint on waking', async () => {
+    getChanges.mockResolvedValue(answer({ checkpoint: 'CKPT1' }));
+
+    mount();
+    await waitFor(() => expect(getChanges).toHaveBeenCalledTimes(1));
+
+    act(() => useDozeStore.setState({ dozingSince: '2026-12-15T09:05:00.000Z' }));
+    getChanges.mockClear();
+    await advance(POLL_CHANGES_MS * 3);
+    expect(getChanges).not.toHaveBeenCalled();
+
+    act(() => useDozeStore.setState({ dozingSince: null }));
+    // The nap is covered by the checkpoint from before it.
+    await waitFor(() => expect(getChanges).toHaveBeenCalledWith('CKPT1'));
   });
 
   it('asks nothing while asleep', async () => {

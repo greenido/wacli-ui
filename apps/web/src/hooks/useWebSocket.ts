@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppStore } from '../store/appStore.ts';
+import { useDozeStore } from '../store/dozeStore.ts';
 import { chatFromMessage } from '../lib/chatFromMessage.ts';
 import { markChatAsRead } from '../lib/chatRead.ts';
 import { messagePreviewText } from '../lib/messagePreview.ts';
@@ -40,11 +41,17 @@ export function wsReconnectDelay(attempt: number): number {
 }
 
 /**
- * Whether the operator can see this tab right now: shown, and the window in
- * front. What read receipts and desktop notifications both turn on.
+ * Whether the operator can see this tab right now: shown, the window in front,
+ * and not dozing. A dozing tab has gone untouched for minutes, so whoever left
+ * it there is not reading it. What read receipts and desktop notifications
+ * both turn on.
  */
 function operatorIsLooking(): boolean {
-  return document.visibilityState === 'visible' && document.hasFocus();
+  return (
+    document.visibilityState === 'visible' &&
+    document.hasFocus() &&
+    useDozeStore.getState().dozingSince === null
+  );
 }
 
 export function useWebSocket() {
@@ -59,8 +66,8 @@ export function useWebSocket() {
     let reconnectAttempts = 0;
 
     // Chats whose read receipt waits for the operator to come back: messages
-    // landed in the open chat while the tab was hidden or behind another
-    // window. On return, only the chat still open is marked read — the one
+    // landed in the open chat while the tab was hidden, behind another
+    // window, or dozing. On return, only the chat still open is marked read — the one
     // they are now looking at. The rest stay unread, which is what they are.
     const heldReceipts = new Set<string>();
 
@@ -75,6 +82,10 @@ export function useWebSocket() {
 
     window.addEventListener('focus', sendHeldReceipt);
     document.addEventListener('visibilitychange', sendHeldReceipt);
+    // Waking from a doze is coming back too.
+    const unsubscribeDoze = useDozeStore.subscribe((state, prev) => {
+      if (prev.dozingSince !== null && state.dozingSince === null) sendHeldReceipt();
+    });
 
     // `/api/chats` costs a `chats list` plus a ~300 KB message scan, so it is
     // asked for only when the cache genuinely cannot be patched in place.
@@ -285,6 +296,7 @@ export function useWebSocket() {
     return () => {
       window.removeEventListener('focus', sendHeldReceipt);
       document.removeEventListener('visibilitychange', sendHeldReceipt);
+      unsubscribeDoze();
       shouldReconnect = false;
       clearTimeout(reconnectTimer);
       if (chatsRefetchTimer) clearTimeout(chatsRefetchTimer);

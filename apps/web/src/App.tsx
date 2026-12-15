@@ -1,6 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner/ReadOnlyBanner.tsx';
 import { SleepBanner } from './components/SleepBanner/SleepBanner.tsx';
+import { DozeBanner } from './components/DozeBanner/DozeBanner.tsx';
 import { WacliStatusBanner } from './components/WacliStatusBanner/WacliStatusBanner.tsx';
 import { WacliUpdateNotice } from './components/WacliUpdateNotice/WacliUpdateNotice.tsx';
 import { ChatList } from './components/ChatList/ChatList.tsx';
@@ -26,6 +27,7 @@ import { useWebSocket } from './hooks/useWebSocket.ts';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts.ts';
 import { useSleepEffects } from './hooks/useSleepMode.ts';
 import { useWakeOnIntent } from './hooks/useWakeOnIntent.ts';
+import { useAutoDoze } from './hooks/useAutoDoze.ts';
 import { useThemeSync } from './hooks/useTheme.ts';
 import {
   CHAT_LIST_PANE,
@@ -46,6 +48,8 @@ export const App: React.FC = () => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   // Opening a chat, searching or filtering wakes a sleeping app.
   useWakeOnIntent({ searchOpen: isSearchOpen });
+  // Left alone for the chosen minutes, this tab stops polling until touched.
+  useAutoDoze();
   useChangeFeed();
 
   // Resizable pane widths with localStorage persistence
@@ -85,6 +89,9 @@ export const App: React.FC = () => {
 
       {/* Sleep mode: what is still going out while nothing else refreshes */}
       <SleepBanner />
+
+      {/* Auto-doze: this tab was left alone, so it stopped refreshing */}
+      <DozeBanner />
 
       {/* System Warning / First-Load wacli Diagnostic Banner */}
       <WacliStatusBanner />

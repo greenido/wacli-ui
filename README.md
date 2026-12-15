@@ -190,6 +190,7 @@ Drag either splitter to resize a rail, and double-click it to snap back. The wid
   Every wake is logged with its reason. Scrolling, bookmarks, tags, quick replies, Help, Settings, safe mode, queueing a Send Later, and the LATER queue's own buttons all leave it asleep.
 - **Every tab, across restarts.** Sleep is stored in the database, so every open tab dozes together and a restarted server comes back asleep without starting the daemon.
 - **Frozen, not fetched.** While asleep, the API answers wacli reads with `409 ASLEEP` instead of running wacli, so a forgotten tab or a script can't quietly undo sleep. An attachment that wasn't downloaded before sleep stays a placeholder.
+- **Auto-doze, for the coffee break.** Switch it on in Settings and a tab you haven't clicked, typed in, scrolled or pointed at for 5 minutes (or however many you pick) stops polling under a slim DOZING strip. It's the light version of sleep: the daemon keeps running, so new messages still show up and notifications still ping. A dozing tab counts as nobody looking, so even the open chat gets a ping and stays unread until your next click or key wakes it. Each tab dozes on its own, and the setting lives in this browser. Off by default.
 - **It doesn't keep your computer awake.** If the machine sleeps, Node sleeps too, and messages that come due go out when it wakes. For sends that must be on time, keep the machine awake (on macOS, `caffeinate -i`). Nap for hours or days, not weeks: WhatsApp eventually unlinks a device that stays offline.
 
 ### 🔍 Search, history and export

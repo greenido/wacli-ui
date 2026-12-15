@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SettingsModal } from './SettingsModal.tsx';
 import { useAppStore } from '../../store/appStore.ts';
+import { useDozeStore } from '../../store/dozeStore.ts';
 import type { SleepState } from '../../types.ts';
 
 const getHealth = vi.hoisted(() => vi.fn());
@@ -100,5 +101,47 @@ describe('SettingsModal daemon control', () => {
 
     expect(screen.getByRole('button', { name: /re-check/i })).toBeEnabled();
     expect(screen.queryByText(/from before sleep/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('SettingsModal auto-doze', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    getSettings.mockResolvedValue({ currentLogFile: null });
+    getMode.mockResolvedValue({ readOnly: false });
+    getSleep.mockResolvedValue({ sleeping: false, since: null });
+    useDozeStore.setState({ settings: { enabled: false, minutes: 5 }, dozingSince: null });
+    useAppStore.setState({ activeModal: 'settings' });
+  });
+
+  it('is off by default, and switching it on is kept in this browser', async () => {
+    const user = userEvent.setup();
+    renderSettings({ sleeping: false, since: null });
+
+    const toggle = screen.getByRole('button', { name: 'Auto-doze' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(JSON.parse(localStorage.getItem('wacli_auto_doze') ?? '{}')).toEqual({
+      enabled: true,
+      minutes: 5,
+    });
+  });
+
+  it('keeps a typed number of minutes, and clamps one out of range when left', async () => {
+    const user = userEvent.setup();
+    renderSettings({ sleeping: false, since: null });
+
+    const minutes = screen.getByRole('spinbutton', { name: /idle minutes/i });
+    await user.clear(minutes);
+    await user.type(minutes, '12');
+    expect(useDozeStore.getState().settings.minutes).toBe(12);
+
+    await user.clear(minutes);
+    await user.type(minutes, '999');
+    await user.tab();
+    expect(minutes).toHaveValue(120);
+    expect(useDozeStore.getState().settings.minutes).toBe(120);
   });
 });
