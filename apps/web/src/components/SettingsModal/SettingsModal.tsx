@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ShieldCheck, ShieldAlert, Database, FileText, CheckCircle2, Activity, RotateCw, Bell, BellOff, Sun } from 'lucide-react';
+import { X, ShieldCheck, ShieldAlert, Database, FileText, CheckCircle2, Activity, RotateCw, Bell, BellOff, Sun, Moon } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
 import { useHealth } from '../../hooks/useHealth.ts';
@@ -18,6 +18,8 @@ import { CopyableError } from '../CopyableError/CopyableError.tsx';
 import { useAppStore } from '../../store/appStore.ts';
 import { useModalDialog } from '../../hooks/useModalDialog.ts';
 import { AppearanceSettings } from '../ThemePicker/AppearanceSettings.tsx';
+import { useDozeStore } from '../../store/dozeStore.ts';
+import { AUTO_DOZE_MAX_MINUTES, AUTO_DOZE_MIN_MINUTES, clampDozeMinutes } from '../../lib/autoDoze.ts';
 
 /**
  * Desktop notifications are opt-in twice over: the operator has to switch them
@@ -81,6 +83,84 @@ const NotificationToggle: React.FC = () => {
           : isOn
           ? 'Incoming messages raise a desktop notification. Your own messages, reactions, muted chats, and the conversation you are already watching stay silent.'
           : 'Off. Turning this on asks the browser for permission; nothing is sent anywhere — the notification is raised locally from the WebSocket bridge.'}
+      </p>
+    </div>
+  );
+};
+
+/**
+ * Auto-doze, for this browser. The minutes field is only clamped when it is
+ * left, so clearing it to type a new number is not snapped back mid-edit.
+ */
+const AutoDozeSetting: React.FC = () => {
+  const settings = useDozeStore((s) => s.settings);
+  const setSettings = useDozeStore((s) => s.setSettings);
+  const [draft, setDraft] = useState(() => String(settings.minutes));
+
+  const commitMinutes = () => {
+    const minutes = clampDozeMinutes(draft === '' ? settings.minutes : draft);
+    setDraft(String(minutes));
+    if (minutes !== settings.minutes) setSettings({ ...settings, minutes });
+  };
+
+  return (
+    <div className="p-3 bg-mc-bg rounded border border-mc-border space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-semibold text-mc-text flex items-center gap-2">
+          <Moon size={16} className={settings.enabled ? 'text-mc-accent' : 'text-mc-textMuted'} />
+          AUTO-DOZE
+        </span>
+        <button
+          onClick={() => setSettings({ ...settings, enabled: !settings.enabled })}
+          aria-pressed={settings.enabled}
+          aria-label="Auto-doze"
+          className={`px-3 py-1 rounded text-xs font-bold transition-all ${
+            settings.enabled
+              ? 'bg-mc-accent/20 text-mc-accent border border-mc-accent/60 hover:bg-mc-accent/30'
+              : 'bg-mc-surfaceHover text-mc-text border border-mc-border hover:bg-mc-border/50'
+          }`}
+        >
+          {settings.enabled ? 'ON' : 'OFF'}
+        </button>
+      </div>
+      <label className="flex items-center gap-2 text-[11px] text-mc-textMuted font-sans">
+        <span>Doze after</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={AUTO_DOZE_MIN_MINUTES}
+          max={AUTO_DOZE_MAX_MINUTES}
+          step={1}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            // A whole number in range is kept at once, so closing Settings
+            // with Escape (no blur) does not lose it.
+            const n = Number(e.target.value);
+            if (
+              e.target.value !== '' &&
+              Number.isInteger(n) &&
+              n >= AUTO_DOZE_MIN_MINUTES &&
+              n <= AUTO_DOZE_MAX_MINUTES &&
+              n !== settings.minutes
+            ) {
+              setSettings({ ...settings, minutes: n });
+            }
+          }}
+          onBlur={commitMinutes}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitMinutes();
+          }}
+          aria-label="Idle minutes before dozing"
+          className="w-14 bg-mc-surface border border-mc-border rounded px-1.5 py-0.5 font-mono text-mc-text"
+        />
+        <span>idle minutes</span>
+      </label>
+      <p className="text-[11px] text-mc-textMuted font-sans">
+        A tab nobody has clicked, typed in, scrolled or pointed at for that long stops refreshing.
+        New messages and notifications still arrive, and the open chat stays unread until your
+        next click or key wakes it. Each tab
+        dozes on its own, and this setting is kept in this browser only.
       </p>
     </div>
   );
@@ -171,6 +251,8 @@ export const SettingsModal: React.FC = () => {
           </div>
 
           <NotificationToggle />
+
+          <AutoDozeSetting />
 
           <AppearanceSettings />
 

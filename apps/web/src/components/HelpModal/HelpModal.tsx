@@ -107,6 +107,14 @@ const GuideTab: React.FC = () => (
         It does not keep the computer awake. If the machine sleeps, messages
         that come due go out when it wakes.
       </p>
+      <p>
+        <span className="text-mc-text">Auto-doze</span> (Settings, off by
+        default) is the light version: a tab left untouched for the chosen
+        minutes stops refreshing, while the daemon keeps running, so new
+        messages and notifications still arrive. A dozing tab counts as
+        nobody looking: the open chat pings too, and is marked read only once
+        a click or key wakes it. Each tab dozes on its own.
+      </p>
     </Topic>
 
     <Topic title="Sending a message">

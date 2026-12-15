@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-query';
 import { api } from '../api/client.ts';
 import type { SleepState } from '../types.ts';
+import { useDozeStore } from '../store/dozeStore.ts';
 
 export const SLEEP_QUERY_KEY = ['sleep'] as const;
 
@@ -104,20 +105,22 @@ export function ensureAwake(queryClient: QueryClient, reason: string): Promise<v
 }
 
 /**
- * What sleep does to the whole tab. Mounted once, in App.
+ * What sleep, and this tab's doze, do to the whole tab. Mounted once, in App.
  *
  * Every poll in the console, the app's own lists included, ticks only while
  * the window counts as focused, and a refocus refetches whatever has gone
- * stale. Asleep, the window never counts as focused, so nothing polls and
- * nothing refetches on focus, while pushes still land. Waking hands focus
- * back to the browser, which refetches what went stale in the meantime.
+ * stale. Asleep or dozing, the window never counts as focused, so nothing
+ * polls and nothing refetches on focus, while pushes still land. Waking hands
+ * focus back to the browser, which refetches what went stale in the meantime.
  */
 export function useSleepEffects(): void {
   const { sleeping } = useSleepMode();
+  const dozing = useDozeStore((s) => s.dozingSince !== null);
+  const paused = sleeping || dozing;
 
   useEffect(() => {
-    if (!sleeping) return;
+    if (!paused) return;
     focusManager.setFocused(false);
     return () => focusManager.setFocused(undefined);
-  }, [sleeping]);
+  }, [paused]);
 }

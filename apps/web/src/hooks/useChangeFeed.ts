@@ -4,6 +4,7 @@ import { api } from '../api/client.ts';
 import { POLL_CHANGES_MS } from '../lib/queryOptions.ts';
 import { isWacliReadyForReads } from '../lib/wacliReady.ts';
 import { useAppStore } from '../store/appStore.ts';
+import { useDozeStore } from '../store/dozeStore.ts';
 import { useHealth } from './useHealth.ts';
 import { useSleepMode } from './useSleepMode.ts';
 
@@ -39,14 +40,16 @@ export function refreshChangedChats(queryClient: QueryClient, chats: string[] | 
  * something was missed, so everything is refetched once.
  *
  * Paused while the tab is hidden, as React Query's own polls are, and asked
- * again the moment it is shown. Asleep, or before wacli is ready, it does not
- * ask at all.
+ * again the moment it is shown. Asleep, dozing, or before wacli is ready, it
+ * does not ask at all; the checkpoint survives a doze, so the first answer
+ * after waking covers the whole nap.
  */
 export function useChangeFeed(): void {
   const queryClient = useQueryClient();
   const { awake } = useSleepMode();
+  const dozing = useDozeStore((s) => s.dozingSince !== null);
   const { data: health } = useHealth();
-  const readsReady = awake && isWacliReadyForReads(health);
+  const readsReady = awake && !dozing && isWacliReadyForReads(health);
   const checkpoint = useRef<string | null>(null);
 
   useEffect(() => {
