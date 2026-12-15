@@ -48,7 +48,7 @@ Your phone has a six-inch screen and a keyboard made of glass. Your desk has a b
 - ⚡ **Live.** Messages, receipts and `typing...` show up the moment wacli sees them. There's no refresh button, because you don't need one.
 - ⌨️ **Keyboard-first.** `J`/`K` through chats, `R` to reply, `Cmd+K` to search everything. The mouse is optional.
 - ⏰ **Send Later that sends once.** A scheduled message goes out at most once, even if the app crashes mid-send.
-- 🌙 **Sleep mode.** Stop syncing for the night while the scheduled queue keeps its alarm clock.
+- 🌙 **Sleep mode, and a doze for the coffee break.** Stop syncing for the night while the scheduled queue keeps its alarm clock, or let an ignored tab nod off and stop polling while messages keep arriving.
 
 > **Unofficial, and proud of it.** Mission Control is not affiliated with WhatsApp or Meta. wacli is an unofficial client built on [whatsmeow](https://github.com/tulir/whatsmeow), and this is an unofficial UI for it. Use it the way you'd use WhatsApp Web: for your own account, at human speed.
 
@@ -223,7 +223,7 @@ Drag either splitter to resize a rail, and double-click it to snap back. The wid
 
 - The **browser tab title** carries the unread count, so a background tab still tells you whether anything needs you.
 - **Desktop notifications** are opt-in (in Settings) and raised by your own browser from the WebSocket. No push service, no third party. Your own messages, reactions, muted chats and the chat already on screen stay quiet. Clicking a notification opens that chat.
-- **Read receipts go out only when you look.** A chat is marked read when you click it, or when a message arrives while the console is the visible, focused window. A background tab keeps the unread badge until you come back, and opening the console reselects your last chat without marking it read. With wacli 0.22+, the receipt also stops at the newest message that was actually on your screen, so something that lands in the few seconds before it goes out stays unread until you've seen it.
+- **Read receipts go out only when you look.** A chat is marked read when you click it, or when a message arrives while the console is the visible, focused window and you're actually around: a tab that has [dozed off](#-sleep-mode) counts as nobody looking, so it pings instead and waits for your next click or key. A background tab keeps the unread badge until you come back, and opening the console reselects your last chat without marking it read. With wacli 0.22+, the receipt also stops at the newest message that was actually on your screen, so something that lands in the few seconds before it goes out stays unread until you've seen it.
 
 ### 🎨 Themes (for operators who've seen daylight)
 
