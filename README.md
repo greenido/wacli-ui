@@ -114,8 +114,9 @@ There's no `--host` flag, and that's on purpose. See [Security & privacy](#secur
 
 **Center: the conversation.**
 - The full thread, with group sender names, system notices, edits and deletions.
-- Delivery ticks: sent, delivered, read, played.
+- Delivery ticks: sent, delivered, read, played. In a group, hovering says how many got it and how many read it; with wacli 0.29+ a click on your own ticks opens **Message info**, which names them.
 - Inline media: images, stickers, video, voice notes with 1× / 1.5× / 2× playback, and documents to download.
+- **One photo, not two.** Send a photo in HD from your phone and WhatsApp actually sends it twice, a standard copy and an HD one, and quietly folds them into one bubble. Mission Control folds them too. With wacli 0.29+ it knows for sure which copy is the HD twin, captions or not, photos and videos alike; for older history it can only pair captioned photos, because a captionless pair looks exactly like an album.
 - **Expired media isn't a dead end.** When WhatsApp's servers no longer have a file, the tile says so and offers **ASK PHONE**, which asks your phone to send it again (wacli 0.22+, live mode only). A phone that doesn't answer is probably just offline, not proof the file is gone.
 - **Links are clickable.** `http://`, `https://` and bare `www.` links open in a new tab, and the site isn't told where you came from. Anything else that looks like a link (`javascript:`, `file:` and friends) stays plain text, and hovering shows the real address, so a lookalike domain shows up under its true name.
 - **Calls show up where they happened.** Incoming, outgoing, declined and unanswered calls sit between the messages around them, and a missed one is red so you can't pretend you didn't see it. wacli only sees what reaches a linked device, so a call it saw ring but never saw end says "outcome unknown" rather than guessing. Group calls get the same honesty: the phone joins them without telling anyone.
@@ -585,6 +586,9 @@ No. Mission Control talks to your local wacli, and wacli talks to WhatsApp. Noth
 
 **Will it spam my contacts?**<br>
 Only if you unlock live sends, type a message, press Enter, and then confirm the read-back. That's four decisions, which is about three more than most spam gets.
+
+**Why do some old photos still show up twice?**<br>
+That's your phone sending in HD: one standard copy, one HD copy, seconds apart. wacli 0.29+ links the two, so anything that arrived after you upgraded folds into one bubble. For older history Mission Control can only pair photos that share a caption. Captionless ones look just like an album, and hiding half of somebody's album would be worse than showing a duplicate.
 
 **Why "Mission Control"?**<br>
 "WhatsApp Web with a daemon supervisor, a heartbeat monitor, a store-lock gauge and a scheduled-dispatch queue" didn't fit in the tab title.
