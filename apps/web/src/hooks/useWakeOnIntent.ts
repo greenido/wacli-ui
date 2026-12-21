@@ -24,10 +24,14 @@ export function wakeReason(state: AppState, prev: AppState): string | null {
   if (state.activeModal !== prev.activeModal) {
     if (state.activeModal === 'new-chat') return 'new chat';
     if (state.activeModal === 'chat-info') return 'chat info';
-    // Picking where to forward reads the chat list; edit and delete only write,
-    // and the server wakes for the write itself.
+    // Picking where to forward reads the chat list, and message info reads the
+    // message's receipts; edit, delete and pin only write, and the server
+    // wakes for the write itself.
     if (state.activeModal === 'message-action' && state.messageAction?.kind === 'forward') {
       return 'forward';
+    }
+    if (state.activeModal === 'message-action' && state.messageAction?.kind === 'receipts') {
+      return 'message info';
     }
   }
   return null;

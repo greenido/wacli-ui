@@ -3,9 +3,9 @@ import type { UnifiedMessage } from '../types.ts';
 /**
  * What can be done to a message that already exists: change it, or (wacli
  * 0.28+) read what it said before an edit, or ask the phone for the messages
- * just before it.
+ * just before it, or (0.29+) pin it, or see who it reached.
  */
-export type MessageActionKind = 'edit' | 'delete' | 'forward' | 'history' | 'fill-gap';
+export type MessageActionKind = 'edit' | 'delete' | 'forward' | 'history' | 'fill-gap' | 'pin' | 'receipts';
 
 /**
  * How long WhatsApp lets you edit a text after sending it (whatsmeow's
@@ -62,6 +62,28 @@ export function canDeleteForMe(msg: UnifiedMessage): boolean {
  */
 export function canFillGapBefore(msg: UnifiedMessage): boolean {
   return Boolean(msg.msgId) && !msg.reactionToId && msg.deliveryStatus !== 'pending';
+}
+
+/**
+ * WhatsApp pins messages only in direct and group chats; wacli refuses a
+ * channel, a broadcast list or a status.
+ */
+const PINNABLE_CHAT = /@(?:s\.whatsapp\.net|lid|g\.us)$/;
+
+export function canPin(msg: UnifiedMessage): boolean {
+  return isActionable(msg) && PINNABLE_CHAT.test(msg.chatJid);
+}
+
+/** One of your own sent messages, the only kind recipients report on. */
+export function canShowReceipts(msg: UnifiedMessage): boolean {
+  return isActionable(msg) && msg.fromMe;
+}
+
+/** The media `messages forward --caption` can recaption (wacli 0.29+). */
+const CAPTIONED_MEDIA = new Set(['image', 'video', 'gif', 'document']);
+
+export function canRecaptionForward(msg: UnifiedMessage): boolean {
+  return CAPTIONED_MEDIA.has(msg.mediaType ?? '');
 }
 
 /** Text, or media wacli still has the keys for; anything else it refuses itself. */

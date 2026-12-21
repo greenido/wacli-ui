@@ -68,7 +68,7 @@ Your phone has a six-inch screen and a keyboard made of glass. Your desk has a b
    wacli auth                        # scan the QR code from WhatsApp > Linked devices
    ```
 
-   The newest wacli (0.29 or later) works best. It tells Mission Control which photo or video is just the HD copy of the one before it, so a phone sending in HD no longer shows everything twice, and it takes the webhook secret from a private file instead of the command line. 0.28 lets Mission Control notice when the sync daemon's WhatsApp connection has quietly died (the daemon still swears it's connected), show what an edited message said before, ask your phone for the messages missing from the middle of a thread, and download files over 100 MB when you click for them. 0.27 names a chat after the person in it, not after you, even when you wrote first to someone who isn't a contact. It also posts statuses through the running sync daemon, and keeps the edits contacts make in one-to-one chats. From 0.22 on, Mission Control hands sends and read receipts to that daemon, stops a read receipt at the last message you actually saw, and asks your phone for media WhatsApp has thrown away. 0.18.2 already hands sends over. Older versions still work: Mission Control pauses the daemon for each send and skips whatever the binary can't do. On anything before 0.27, a chat you started with someone who isn't a contact may show your own name as its title.
+   The newest wacli (0.29 or later) works best. It tells Mission Control which photo or video is just the HD copy of the one before it, so a phone sending in HD no longer shows everything twice, and it takes the webhook secret from a private file instead of the command line. It also lets you pin a message for everyone, swap a photo's caption when you forward it, and see exactly who read what you sent to a group. 0.28 lets Mission Control notice when the sync daemon's WhatsApp connection has quietly died (the daemon still swears it's connected), show what an edited message said before, ask your phone for the messages missing from the middle of a thread, and download files over 100 MB when you click for them. 0.27 names a chat after the person in it, not after you, even when you wrote first to someone who isn't a contact. It also posts statuses through the running sync daemon, and keeps the edits contacts make in one-to-one chats. From 0.22 on, Mission Control hands sends and read receipts to that daemon, stops a read receipt at the last message you actually saw, and asks your phone for media WhatsApp has thrown away. 0.18.2 already hands sends over. Older versions still work: Mission Control pauses the daemon for each send and skips whatever the binary can't do. On anything before 0.27, a chat you started with someone who isn't a contact may show your own name as its title.
 
    Upgraded wacli? Restart Mission Control so the sync daemon runs the new binary too.
 
@@ -122,11 +122,13 @@ There's no `--host` flag, and that's on purpose. See [Security & privacy](#secur
 - **Who reacted, not just how.** The reaction badge counts by emoji (👍 3 ❤️), and a click lists everyone behind each one.
 - Hover a message to reply, react, copy or bookmark. The emoji drawer has a quick row, four categories, a search box, and the good sense to open where a sidebar won't cover it.
 - **Typo? Wrong chat? Fix it.** The same hover bar can **forward** a message (pick a chat and it's read back to you before it goes), **edit** your own text for 20 minutes after sending (WhatsApp's limit, not ours), and **delete** it, for everyone (your own, within about two and a half days) or just for you. The buttons only show up where WhatsApp would actually allow them.
+- **Pin it to the top** (wacli 0.29+): the pin icon pins a message for everyone in a direct or group chat, for 24 hours, 7 days or 30 days, or takes a pin down. wacli sends pins but doesn't record the ones it receives, so Mission Control can't tell which message is pinned right now and always offers Unpin too. Forwarding a photo, video, GIF or document also lets you rewrite or drop its caption on the way out.
+- **Who actually read it?** (wacli 0.29+) Click the ticks on your own message for **Message info**: everyone who read it and everyone it only reached, by name, with times. In a group that finally answers "blue ticks, but from whom?".
 - A composer that keeps a separate draft, attachment and reply target for every chat, with [quick replies](#-quick-replies) one `/` away.
 
 **Right: mission status.**
 - Mode, wacli version, daemon state and PID, WebSocket relay, heartbeat, store lock and linked identity, plus a **Restart Daemon** button for bad days.
-- **ACTIVITY**: every outgoing send with a status badge, plus edits, unsends and forwards. The server records it, so it survives a refresh, reads the same in every tab, and includes scheduled messages that fired while no console was open. Scroll for more; entries expire after 90 days.
+- **ACTIVITY**: every outgoing send with a status badge, plus edits, unsends, forwards and pins. The server records it, so it survives a refresh, reads the same in every tab, and includes scheduled messages that fired while no console was open. Scroll for more; entries expire after 90 days.
 - **LATER**: the scheduled queue. Everything pending is always shown, because a queue that hides what's about to go out isn't one you can trust.
 
 Drag either splitter to resize a rail, and double-click it to snap back. The widths are remembered.
@@ -135,7 +137,7 @@ Drag either splitter to resize a rail, and double-click it to snap back. The wid
 
 - **Read-only on first run.** A fresh install can't send, reply, react, pin, mute, archive, set an alias, backfill history or fire a scheduled message. It won't even send read receipts. You unlock live sends when you're ready.
 - **Your choice sticks.** Safe mode is a first-run default, not a nag. Unlock it once and it stays unlocked across restarts. Nothing but you ever changes it.
-- **Read-back before anything leaves.** Texts, files, replies, Send Later, edits, deletes and forwards all stop at a confirmation step that shows the recipient JID, the exact payload, and the message you're replying to (or changing). Status posts get their own last "are you sure", naming who will see it. Reactions skip it (it's one emoji, and you just picked it), but safe mode still blocks them.
+- **Read-back before anything leaves.** Texts, files, replies, Send Later, edits, deletes, forwards and pins all stop at a confirmation step that shows the recipient JID, the exact payload, and the message you're replying to (or changing). Status posts get their own last "are you sure", naming who will see it. Reactions skip it (it's one emoji, and you just picked it), but safe mode still blocks them.
 - **`Cmd+Shift+L` asks first.** Unlocking is the one guardrail a stray key chord could drop, so the shortcut opens a confirmation instead of flipping the switch.
 - **Belt and suspenders.** In safe mode, every wacli command runs with `WACLI_READONLY=1`, so even a request that somehow slipped past the API's lock would run into wacli's.
 - **Drafts stay in their lane.** Switching chats can never carry a draft, an attachment, or a reply aimed at one thread into another.
@@ -183,7 +185,7 @@ Drag either splitter to resize a rail, and double-click it to snap back. The wid
   - search, or open New chat or Chat info;
   - load older messages, export, or request older history from your phone;
   - send, reply, react or post a status;
-  - edit, delete or forward a message;
+  - edit, delete, forward or pin a message;
   - pin, mute, archive or mark a chat unread;
   - reload the page, or open another tab.
 
@@ -423,7 +425,8 @@ The UI is just a client of a small local API, so you can script against it too. 
 | `POST` | `/api/send/contact` | Send a contact card (`{ to, name, phones: [...], org?, confirm: true }`); wacli 0.28+, `501` before |
 | `POST` | `/api/messages/edit` | Edit one of your texts within 20 minutes (`{ chat, id, message, mentions?, confirm: true }`). `mentions` lists the JIDs the new text still @mentions (wacli 0.28+). WhatsApp's own refusals come back as `409` |
 | `POST` | `/api/messages/delete` | Delete a message (`{ chat, id, forEveryone, confirm: true }`): `true` unsends your own, `false` removes it from your devices only |
-| `POST` | `/api/messages/forward` | Forward a stored message, text or media (`{ chat, id, to, confirm: true }`) |
+| `POST` | `/api/messages/forward` | Forward a stored message, text or media (`{ chat, id, to, caption?, confirm: true }`). `caption` replaces a photo, video, GIF or document caption and `""` removes it (wacli 0.29+, `501` before); leave it out to keep the original |
+| `POST` | `/api/messages/pin` | Pin a message in its chat for everyone (`{ chat, id, duration?: "24h" \| "7d" \| "30d", confirm: true }`, 7 days by default) or unpin it (`{ chat, id, unpin: true, confirm: true }`); wacli 0.29+, `501` before; refused in safe mode |
 | `POST` | `/api/send/schedule` | Schedule a text (`{ to, message, scheduledAt, replyTo?, confirm: true }`) |
 | `POST` | `/api/send/schedule-file` | Schedule a file (`multipart/form-data`, as for `/send/file` plus `scheduledAt`) |
 | `GET` | `/api/send/scheduled` | The LATER queue: every pending message, then resolved ones paged (`?chat=&limit=&before=`) |

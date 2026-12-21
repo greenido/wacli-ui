@@ -166,6 +166,7 @@ describe('useWakeOnIntent', () => {
     ['new chat', () => useAppStore.setState({ activeModal: 'new-chat' })],
     ['chat info', () => useAppStore.setState({ activeModal: 'chat-info' })],
     ['forward', () => useAppStore.getState().openMessageAction(messageAction('forward'))],
+    ['message info', () => useAppStore.getState().openMessageAction(messageAction('receipts'))],
   ])('wakes it for %s', async (reason, act_) => {
     const { result } = await mountAsleepAfterLoad();
 
@@ -196,6 +197,7 @@ describe('useWakeOnIntent', () => {
     // Only writes, and the server wakes for those itself.
     ['an edit dialog', () => useAppStore.getState().openMessageAction(messageAction('edit'))],
     ['a delete dialog', () => useAppStore.getState().openMessageAction(messageAction('delete'))],
+    ['a pin dialog', () => useAppStore.getState().openMessageAction(messageAction('pin'))],
   ])('leaves it asleep for %s', async (_what, act_) => {
     const { result } = await mountAsleepAfterLoad();
 

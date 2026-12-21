@@ -1475,6 +1475,33 @@ describe('ThreadView message changes', () => {
     expect(screen.queryByTitle('Forward')).not.toBeInTheDocument();
     expect(screen.queryByTitle('Delete')).not.toBeInTheDocument();
   });
+
+  it('offers pin and message info only on a wacli that has them (0.29+)', async () => {
+    const mine = { ...message(2), msgId: 'MSG-MINE', fromMe: true, text: 'mine', displayText: 'mine', deliveryStatus: 'read' as const };
+    getMessages.mockResolvedValue({ messages: [mine, message(1)], hasMore: false });
+    renderThread();
+
+    await screen.findByText('mine');
+    expect(screen.queryByTitle('Pin or unpin in this chat for everyone')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Message info/ })).not.toBeInTheDocument();
+  });
+
+  it('opens pin for any message and message info for your own (0.29+)', async () => {
+    const user = userEvent.setup();
+    getHealth.mockResolvedValue({ ...HEALTHY, wacliCapabilities: { pinMessage: true, receiptDetails: true } });
+    const mine = { ...message(2), msgId: 'MSG-MINE', fromMe: true, text: 'mine', displayText: 'mine', deliveryStatus: 'read' as const };
+    getMessages.mockResolvedValue({ messages: [mine, message(1)], hasMore: false });
+    renderThread();
+
+    await screen.findByText('mine');
+    await waitFor(() => expect(screen.getAllByTitle('Pin or unpin in this chat for everyone')).toHaveLength(2));
+    // Receipts are only reported on what you sent.
+    const info = screen.getAllByRole('button', { name: /Message info/ });
+    expect(info).toHaveLength(1);
+
+    await user.click(info[0]);
+    expect(useAppStore.getState().messageAction).toMatchObject({ kind: 'receipts', msg: { msgId: 'MSG-MINE' } });
+  });
 });
 
 describe('ThreadView behind the change feed', () => {

@@ -6,6 +6,7 @@ import type {
   UnifiedGroup,
   UnifiedMessage,
   MessageRevision,
+  PinDuration,
   WhatsAppList,
   MissionControlStatus,
   ScheduledMessage,
@@ -420,9 +421,27 @@ export const api = {
     to: string;
     toName?: string;
     preview?: string;
+    /** A new caption for forwarded media; '' removes it (wacli 0.29+). Absent keeps it. */
+    caption?: string;
     confirm: true;
   }) =>
     request<{ forwarded: boolean; to: string; messageId: string | null }>('/api/messages/forward', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }),
+
+  /** Pin or unpin a message in its chat for everyone (wacli 0.29+). */
+  pinMessage: (data: {
+    chat: string;
+    id: string;
+    unpin?: boolean;
+    duration?: PinDuration;
+    chatName?: string;
+    preview?: string;
+    confirm: true;
+  }) =>
+    request<{ pinned: boolean; duration: PinDuration | null }>('/api/messages/pin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),

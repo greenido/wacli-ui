@@ -45,6 +45,7 @@ export const SLEEP_ROUTES = {
     'POST /api/messages/edit',
     'POST /api/messages/delete',
     'POST /api/messages/forward',
+    'POST /api/messages/pin',
     'POST /api/chats/mark-read',
     'POST /api/chats/state',
     'POST /api/contacts/alias',

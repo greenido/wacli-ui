@@ -8,13 +8,13 @@ import type { WacliProcessManager } from '../wacli/process-manager.js';
 import { logger } from '../logger.js';
 
 /**
- * Editing, unsending and forwarding: things done to a message that already
- * exists. Each one reaches other people's phones (or, for delete-for-me, every
+ * Editing, unsending, forwarding and pinning: things done to a message that
+ * already exists. Each one reaches other people's phones (or, for delete-for-me, every
  * device on this account), so each is refused in safe mode and needs the same
  * explicit `confirm: true` a send does.
  *
- * wacli hands an edit to the running daemon. Revoke, delete-for-me and forward
- * it does not (as of 0.26), so those take the daemon down for the length of the
+ * wacli hands an edit and a pin (0.29+) to the running daemon. Revoke,
+ * delete-for-me and forward it does not (as of 0.29), so those take the daemon down for the length of the
  * command: `runDelegated` tries the hand-off once, and wacli's lock refusal is
  * what sends it the exclusive way.
  */
@@ -33,6 +33,8 @@ const REFUSALS = [
   'cannot be forwarded',
   'only text messages can be',
   'message not found',
+  'requires a direct or group chat',
+  'requires an image, video, GIF or document',
 ];
 
 function refusalFrom(err: unknown): string | null {
@@ -46,7 +48,7 @@ function requireMutationPermission(req: Request, res: Response, next: NextFuncti
     res.status(403).json({
       success: false,
       data: null,
-      error: 'Safe read-only mode is active. Editing, deleting and forwarding are disabled.',
+      error: 'Safe read-only mode is active. Editing, deleting, forwarding and pinning are disabled.',
     });
     return;
   }
@@ -71,6 +73,15 @@ function label(value: unknown): string | undefined {
 function badRequest(res: Response, error: string): void {
   res.status(400).json({ success: false, data: null, error });
 }
+
+function notSupported(res: Response, error: string): void {
+  res.status(501).json({ success: false, data: null, error });
+}
+
+/** The pin lifetimes WhatsApp offers; wacli refuses any other. */
+const PIN_DURATIONS = new Set(['24h', '7d', '30d']);
+/** WhatsApp's own caption limit is far below this; past it the request is not one. */
+const MAX_CAPTION = 4096;
 
 export function createMessageActionsRouter(processManager: WacliProcessManager): Router {
   const router = Router();
@@ -195,14 +206,24 @@ export function createMessageActionsRouter(processManager: WacliProcessManager):
   // POST /api/messages/forward — a stored message, text or media, to another chat.
   router.post('/messages/forward', requireMutationPermission, async (req, res, next) => {
     try {
-      const { chat, id, to, confirm } = req.body as Record<string, unknown>;
+      const { chat, id, to, caption, confirm } = req.body as Record<string, unknown>;
       if (confirm !== true) return badRequest(res, 'Explicit "confirm: true" parameter required in request body.');
       if (!exact(chat) || !exact(id) || !exact(to)) {
         return badRequest(res, 'Fields "chat" (JID), "id" and "to" (JID) are required.');
       }
+      // A new caption for forwarded media; '' removes it (wacli 0.29+). Absent
+      // keeps the original, so an older wacli forwards exactly as before.
+      if (caption !== undefined && (typeof caption !== 'string' || caption.length > MAX_CAPTION)) {
+        return badRequest(res, `Field "caption" must be text of at most ${MAX_CAPTION} characters.`);
+      }
+      if (caption !== undefined && !(await wacliSupports('forwardCaption'))) {
+        return notSupported(res, 'Changing the caption of a forward needs wacli 0.29 or later.');
+      }
+      const captionArgs = typeof caption === 'string' ? ['--caption', caption] : [];
 
-      logger.info('send', 'Forwarding message', { chat, id, to });
-      const outcome = await run(res, ['messages', 'forward', '--chat', chat, '--id', id, '--to', to], 60_000, {
+      logger.info('send', 'Forwarding message', { chat, id, to, newCaption: captionArgs.length > 0 || undefined });
+      const args = ['messages', 'forward', '--chat', chat, '--id', id, '--to', to, ...captionArgs];
+      const outcome = await run(res, args, 60_000, {
         to,
         chatName: label(req.body?.toName),
         message: `Forwarded: ${label(req.body?.preview) ?? '(message)'}`,
@@ -213,6 +234,44 @@ export function createMessageActionsRouter(processManager: WacliProcessManager):
           data: { forwarded: true, to, messageId: sentMessageIdFrom(outcome.result) },
           error: null,
         });
+      }
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // POST /api/messages/pin — pin or unpin a message in a chat for everyone in
+  // it (wacli 0.29+). In a group where only admins may edit group info, only an
+  // admin can; WhatsApp's refusal comes back as wacli reports it.
+  router.post('/messages/pin', requireMutationPermission, async (req, res, next) => {
+    try {
+      const { chat, id, unpin, duration, confirm } = req.body as Record<string, unknown>;
+      if (confirm !== true) return badRequest(res, 'Explicit "confirm: true" parameter required in request body.');
+      if (!exact(chat) || !exact(id)) return badRequest(res, 'Fields "chat" (JID) and "id" are required.');
+      if (unpin !== undefined && typeof unpin !== 'boolean') return badRequest(res, 'Field "unpin" must be a boolean.');
+      if (duration !== undefined && (typeof duration !== 'string' || !PIN_DURATIONS.has(duration))) {
+        return badRequest(res, 'Field "duration" must be 24h, 7d or 30d.');
+      }
+      if (unpin === true && duration !== undefined) {
+        return badRequest(res, 'An unpin takes no "duration".');
+      }
+      if (!(await wacliSupports('pinMessage'))) {
+        return notSupported(res, 'Pinning a message needs wacli 0.29 or later.');
+      }
+
+      const lasts = (duration as string | undefined) ?? '7d';
+      logger.info('send', unpin ? 'Unpinning message' : 'Pinning message', { chat, id, duration: unpin ? undefined : lasts });
+      const args = unpin
+        ? ['messages', 'pin', '--chat', chat, '--id', id, '--unpin']
+        : ['messages', 'pin', '--chat', chat, '--id', id, '--for', lasts];
+      const outcome = await run(res, args, 30_000, {
+        to: chat,
+        chatName: label(req.body?.chatName),
+        message: `${unpin ? 'Unpinned' : `Pinned for ${lasts}`}: ${label(req.body?.preview) ?? '(message)'}`,
+        messageId: id,
+      });
+      if (outcome) {
+        res.json({ success: true, data: { pinned: !unpin, chat, id, duration: unpin ? null : lasts }, error: null });
       }
     } catch (err) {
       next(err);

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Forward, History, Loader2, Lock, Pencil, Search, Trash2, X } from 'lucide-react';
+import { CheckCheck, Forward, History, Loader2, Lock, Pencil, Pin, Search, Trash2, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
 import { useAppStore } from '../../store/appStore.ts';
@@ -12,10 +12,10 @@ import { wacliReadQueryOptions } from '../../lib/queryOptions.ts';
 import { isWacliReadyForReads } from '../../lib/wacliReady.ts';
 import { messagePreviewText } from '../../lib/messagePreview.ts';
 import { detectTextDirection } from '../../lib/textDirection.ts';
-import { canDeleteForMe, canEdit, canUnsend, editMinutesLeft } from '../../lib/messageActions.ts';
+import { canDeleteForMe, canEdit, canRecaptionForward, canUnsend, editMinutesLeft } from '../../lib/messageActions.ts';
 import { mentionLabel, mentionsKeptBy } from '../../lib/mentions.ts';
 import { CopyableError } from '../CopyableError/CopyableError.tsx';
-import type { UnifiedChat, UnifiedMessage } from '../../types.ts';
+import type { PinDuration, RecipientReceipt, UnifiedChat, UnifiedMessage } from '../../types.ts';
 
 type Action = NonNullable<ReturnType<typeof useAppStore.getState>['messageAction']>;
 
@@ -233,6 +233,11 @@ const ForwardBody: React.FC<{ action: Action; readOnly: boolean; close: () => vo
 
   const { data: health } = useHealth();
   const { awake } = useSleepMode();
+  // wacli 0.29+ can replace or drop a forwarded photo's, video's or file's caption.
+  const recaptionable = health?.wacliCapabilities?.forwardCaption === true && canRecaptionForward(action.msg);
+  const originalCaption = action.msg.mediaCaption ?? '';
+  const [caption, setCaption] = useState(originalCaption);
+  const captionChanged = recaptionable && caption !== originalCaption;
   const { data: chats = [], isLoading, isFetching } = useQuery({
     queryKey: ['forwardTargets', debounced],
     queryFn: () => api.getChats({ query: debounced || undefined, limit: debounced ? 25 : 50 }),
@@ -251,6 +256,7 @@ const ForwardBody: React.FC<{ action: Action; readOnly: boolean; close: () => vo
         to: to.jid,
         toName: to.name,
         preview: previewOf(action.msg),
+        ...(captionChanged && { caption }),
         confirm: true,
       }),
     onSuccess: (_data, to) => settle(action.chatJid, to.jid),
@@ -324,6 +330,19 @@ const ForwardBody: React.FC<{ action: Action; readOnly: boolean; close: () => vo
             );
           })}
         </ul>
+        {recaptionable && (
+          <label className="block space-y-1">
+            <span className="text-[10px] font-mono uppercase text-mc-textMuted">Caption</span>
+            <textarea
+              value={caption}
+              dir={detectTextDirection(caption)}
+              onChange={(e) => setCaption(e.target.value)}
+              rows={2}
+              placeholder="No caption"
+              className="w-full p-2 rounded border border-mc-border bg-mc-bg text-xs text-mc-text placeholder-mc-textMuted/60 focus:outline-none focus:border-mc-accent resize-y text-start"
+            />
+          </label>
+        )}
         {/* The read-back: who gets it, spelled out, before anything leaves. */}
         <p className="text-[11px] font-mono text-mc-textMuted break-all">
           {target ? (
@@ -334,6 +353,11 @@ const ForwardBody: React.FC<{ action: Action; readOnly: boolean; close: () => vo
             'Pick a chat to forward to.'
           )}
         </p>
+        {captionChanged && (
+          <p className="text-[11px] font-mono text-mc-textMuted">
+            {caption.trim() ? 'Goes with the new caption above.' : 'Goes without a caption.'}
+          </p>
+        )}
         {readOnly && <SafeModeNote />}
         {mutation.error && <CopyableError message={errorText(mutation.error) ?? ''} />}
       </div>
@@ -477,12 +501,166 @@ const FillGapBody: React.FC<{ action: Action; readOnly: boolean; close: () => vo
   );
 };
 
+const PIN_DURATIONS: { value: PinDuration; label: string }[] = [
+  { value: '24h', label: '24 hours' },
+  { value: '7d', label: '7 days' },
+  { value: '30d', label: '30 days' },
+];
+
+/**
+ * Pins a message at the top of its chat for everyone in it, or takes a pin
+ * down. wacli sends pins but does not record the ones it receives, so the
+ * console cannot tell which message is pinned now: both buttons are offered.
+ */
+const PinBody: React.FC<{ action: Action; readOnly: boolean; close: () => void }> = ({
+  action,
+  readOnly,
+  close,
+}) => {
+  const settle = useSettle(close);
+  const [duration, setDuration] = useState<PinDuration>('7d');
+  const mutation = useMutation({
+    mutationFn: (unpin: boolean) =>
+      api.pinMessage({
+        chat: action.chatJid,
+        id: action.msg.msgId,
+        ...(unpin ? { unpin: true } : { duration }),
+        chatName: action.chatName,
+        preview: previewOf(action.msg),
+        confirm: true,
+      }),
+    onSuccess: () => settle(action.chatJid),
+  });
+  const isGroup = action.chatJid.endsWith('@g.us');
+
+  return (
+    <>
+      <div className="p-5 space-y-3">
+        <Original msg={action.msg} label="Message" />
+        <fieldset className="space-y-1">
+          <legend className="text-[10px] font-mono uppercase text-mc-textMuted">Keep it pinned for</legend>
+          <div className="flex gap-3">
+            {PIN_DURATIONS.map((option) => (
+              <label key={option.value} className="flex items-center gap-1.5 text-xs text-mc-text cursor-pointer">
+                <input
+                  type="radio"
+                  name="pin-duration"
+                  value={option.value}
+                  checked={duration === option.value}
+                  onChange={() => setDuration(option.value)}
+                  className="accent-mc-accent"
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <ul className="text-[11px] text-mc-textMuted space-y-1 list-disc pl-4">
+          <li>Everyone in the chat sees it pinned at the top, and WhatsApp tells them you pinned it.</li>
+          {isGroup && <li>If only admins may edit this group’s info, only admins can pin.</li>}
+          <li>Mission Control can’t see which message is pinned right now, so Unpin is always offered.</li>
+        </ul>
+        {readOnly && <SafeModeNote />}
+        {mutation.error && <CopyableError message={errorText(mutation.error) ?? ''} />}
+      </div>
+      <div className="px-4 py-3 border-t border-mc-border flex flex-wrap items-center justify-end gap-2">
+        <button data-autofocus onClick={close} className={CANCEL}>
+          CANCEL
+        </button>
+        <button onClick={() => mutation.mutate(true)} disabled={readOnly || mutation.isPending} className={CANCEL}>
+          UNPIN
+        </button>
+        <button onClick={() => mutation.mutate(false)} disabled={readOnly || mutation.isPending} className={LIVE}>
+          {mutation.isPending ? 'WORKING...' : 'PIN'}
+        </button>
+      </div>
+    </>
+  );
+};
+
+/** Who a receipt names: the name wacli knows, or the number in the JID. */
+function recipientLabel(receipt: RecipientReceipt): string {
+  return receipt.name || receipt.jid.split('@')[0];
+}
+
+const ReceiptList: React.FC<{ title: string; receipts: RecipientReceipt[] }> = ({ title, receipts }) =>
+  receipts.length === 0 ? null : (
+    <div className="space-y-1">
+      <div className="text-[10px] font-mono uppercase text-mc-textMuted">
+        {title} ({receipts.length})
+      </div>
+      <ul className="rounded border border-mc-border divide-y divide-mc-border/40 max-h-48 overflow-y-auto">
+        {receipts.map((receipt) => (
+          <li key={receipt.jid} className="px-2 py-1.5 text-xs flex items-center justify-between gap-2">
+            <span className="truncate text-mc-text" title={receipt.jid}>
+              {recipientLabel(receipt)}
+            </span>
+            <span className="shrink-0 font-mono text-[10px] text-mc-textMuted">
+              {receipt.status === 'played' ? 'played · ' : ''}
+              {when(receipt.at)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+/**
+ * Who a message you sent reached, and who read it (wacli 0.29+). Read only:
+ * it asks the local archive, so safe mode has no say.
+ */
+const ReceiptsBody: React.FC<{ action: Action; readOnly: boolean; close: () => void }> = ({ action, close }) => {
+  const query = useQuery({
+    queryKey: ['message-receipts', action.chatJid, action.msg.msgId],
+    queryFn: () => api.getMessage({ chat: action.chatJid, id: action.msg.msgId }),
+  });
+  const receipts = query.data?.receipts ?? [];
+  const read = receipts.filter((r) => r.status === 'read' || r.status === 'played');
+  const deliveredOnly = receipts.filter((r) => r.status !== 'read' && r.status !== 'played');
+
+  return (
+    <>
+      <div className="p-5 space-y-3">
+        <Original msg={action.msg} label="Message" />
+        {query.isPending ? (
+          <p className="flex items-center gap-1.5 text-[11px] font-mono text-mc-textMuted">
+            <Loader2 size={12} className="animate-spin" /> Reading receipts...
+          </p>
+        ) : query.error ? (
+          <CopyableError message={errorText(query.error) ?? ''} />
+        ) : receipts.length === 0 ? (
+          <p className="text-[11px] font-mono text-mc-textMuted">
+            Nobody has reported this message yet. Older messages may have no receipts stored at all.
+          </p>
+        ) : (
+          <>
+            <ReceiptList title="Read" receipts={read} />
+            <ReceiptList title="Delivered" receipts={deliveredOnly} />
+            {!action.chatJid.endsWith('@g.us') && (
+              <p className="text-[11px] font-mono text-mc-textMuted">
+                Someone with read receipts turned off shows as delivered.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+      <div className="px-4 py-3 border-t border-mc-border flex items-center justify-end gap-2">
+        <button data-autofocus onClick={close} className={CANCEL}>
+          CLOSE
+        </button>
+      </div>
+    </>
+  );
+};
+
 const TITLES = {
   edit: { text: 'EDIT MESSAGE', icon: <Pencil size={15} className="text-mc-accent" /> },
   delete: { text: 'DELETE MESSAGE', icon: <Trash2 size={15} className="text-mc-danger" /> },
   forward: { text: 'FORWARD MESSAGE', icon: <Forward size={15} className="text-mc-accent" /> },
   history: { text: 'EDIT HISTORY', icon: <History size={15} className="text-mc-accent" /> },
   'fill-gap': { text: 'FETCH EARLIER MESSAGES', icon: <History size={15} className="text-mc-accent" /> },
+  pin: { text: 'PIN MESSAGE', icon: <Pin size={15} className="text-mc-accent" /> },
+  receipts: { text: 'MESSAGE INFO', icon: <CheckCheck size={15} className="text-mc-accent" /> },
 } as const;
 
 const BODIES = {
@@ -491,14 +669,16 @@ const BODIES = {
   forward: ForwardBody,
   history: HistoryBody,
   'fill-gap': FillGapBody,
+  pin: PinBody,
+  receipts: ReceiptsBody,
 } as const;
 
 /**
- * Edit, delete or forward one message. Each is the read-back step for its
+ * Edit, delete, forward or pin one message. Each is the read-back step for its
  * change: the message as it stands, what will happen to it, and for a forward
  * the chat it goes to, all on screen before the button that does it. The same
- * dialog shows an edited message's earlier versions, and asks the phone for
- * messages missing before one.
+ * dialog shows an edited message's earlier versions and who a sent message
+ * reached, and asks the phone for messages missing before one.
  */
 export const MessageActionModal: React.FC = () => {
   const activeModal = useAppStore((s) => s.activeModal);
