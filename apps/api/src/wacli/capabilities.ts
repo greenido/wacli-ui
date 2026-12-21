@@ -32,6 +32,12 @@ const SINCE = {
   sendContact: [0, 28, 0],
   /** `labels list` and `labels show`, the operator's WhatsApp Lists. */
   whatsappLists: [0, 28, 0],
+  /** `messages show` lists each recipient's receipt on a message you sent. */
+  receiptDetails: [0, 29, 0],
+  /** `messages pin`, which pins a message in a chat for everyone. */
+  pinMessage: [0, 29, 0],
+  /** `messages forward --caption`, which replaces a forwarded media caption. */
+  forwardCaption: [0, 29, 0],
 } as const satisfies Record<WacliCapability, readonly [number, number, number]>;
 
 // The names live in types.ts, which the web app mirrors; `satisfies` above

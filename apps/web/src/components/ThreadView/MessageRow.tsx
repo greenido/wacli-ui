@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Reply, Smile, Check, CheckCheck, Clock, Copy, Star, Bookmark, Forward, Pencil, Trash2, History } from 'lucide-react';
+import { Reply, Smile, Check, CheckCheck, Clock, Copy, Star, Bookmark, Forward, Pencil, Pin, Trash2, History } from 'lucide-react';
 import { detectTextDirection } from '../../lib/textDirection.ts';
 import { fullTimestamp } from '../../lib/messageDates.ts';
 import { MediaViewer } from './MediaViewer.tsx';
@@ -14,6 +14,8 @@ import {
   canEdit,
   canFillGapBefore,
   canForward,
+  canPin,
+  canShowReceipts,
   type MessageActionKind,
 } from '../../lib/messageActions.ts';
 import { mentionsSelf } from '../../lib/mentions.ts';
@@ -47,6 +49,10 @@ interface MessageRowProps {
   canShowEdits: boolean;
   /** The installed wacli can ask the phone for what came just before a message (0.28+). */
   canFillGap: boolean;
+  /** The installed wacli lists who received and read a message you sent (0.29+). */
+  canListReceipts: boolean;
+  /** The installed wacli can pin a message in a chat for everyone (0.29+). */
+  canPinMessages: boolean;
   /** This account's user part, to pick out messages that @mention it. */
   selfUser: string | null;
 }
@@ -77,6 +83,8 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
   onMessageAction,
   canShowEdits,
   canFillGap,
+  canListReceipts,
+  canPinMessages,
   selfUser,
 }) {
   const isMe = msg.fromMe;
@@ -91,6 +99,16 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
   const closeWhoReacted = useCallback(() => setWhoReactedOpen(false), []);
   // Either popover has to clear the bubbles below it.
   const raised = isReactionDrawerOpen || whoReactedOpen;
+
+  const ticks = isPending ? (
+    <Clock size={12} className="text-mc-textMuted" />
+  ) : msg.deliveryStatus === 'read' || msg.deliveryStatus === 'played' ? (
+    <CheckCheck size={12} className="text-mc-live" />
+  ) : msg.deliveryStatus === 'delivered' ? (
+    <CheckCheck size={12} className="text-mc-textMuted" />
+  ) : (
+    <Check size={12} className="text-mc-textMuted" />
+  );
 
   return (
     <div
@@ -197,19 +215,20 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
           <time dateTime={msg.ts} title={fullTimestamp(msg.ts)}>
             {new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </time>
-          {isMe && (
-            <span title={deliveryTitle(msg, isGroup)}>
-              {isPending ? (
-                <Clock size={12} className="text-mc-textMuted" />
-              ) : msg.deliveryStatus === 'read' || msg.deliveryStatus === 'played' ? (
-                <CheckCheck size={12} className="text-mc-live" />
-              ) : msg.deliveryStatus === 'delivered' ? (
-                <CheckCheck size={12} className="text-mc-textMuted" />
-              ) : (
-                <Check size={12} className="text-mc-textMuted" />
-              )}
-            </span>
-          )}
+          {isMe &&
+            (canListReceipts && canShowReceipts(msg) ? (
+              <button
+                type="button"
+                onClick={() => onMessageAction(msg, 'receipts')}
+                className="rounded hover:bg-mc-surfaceHover"
+                title={`${deliveryTitle(msg, isGroup)} · click for who`}
+                aria-label="Message info: who received and read it"
+              >
+                {ticks}
+              </button>
+            ) : (
+              <span title={deliveryTitle(msg, isGroup)}>{ticks}</span>
+            ))}
         </div>
 
         {/* Reactions Badge */}
@@ -295,6 +314,15 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
                 title="Edit (within 20 minutes of sending)"
               >
                 <Pencil size={12} />
+              </button>
+            )}
+            {canPinMessages && canPin(msg) && (
+              <button
+                onClick={() => onMessageAction(msg, 'pin')}
+                className="p-1 text-mc-textMuted hover:text-mc-accent hover:bg-mc-surfaceHover rounded transition-colors"
+                title="Pin or unpin in this chat for everyone"
+              >
+                <Pin size={12} />
               </button>
             )}
             {canFillGap && canFillGapBefore(msg) && (

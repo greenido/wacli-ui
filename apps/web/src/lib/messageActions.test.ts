@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { canDeleteForMe, canEdit, canForward, canUnsend, editMinutesLeft } from './messageActions.ts';
+import {
+  canDeleteForMe,
+  canEdit,
+  canForward,
+  canPin,
+  canRecaptionForward,
+  canShowReceipts,
+  canUnsend,
+  editMinutesLeft,
+} from './messageActions.ts';
 import type { UnifiedMessage } from '../types.ts';
 
 const NOW = Date.UTC(2026, 10, 23, 12, 0, 0);
@@ -92,5 +101,40 @@ describe('canForward', () => {
   it('refuses an empty message and a deletion', () => {
     expect(canForward(msg({ text: '', displayText: '' }))).toBe(false);
     expect(canForward(msg({ revoked: true }))).toBe(false);
+  });
+});
+
+describe('canPin', () => {
+  it('allows any message in a direct or group chat', () => {
+    expect(canPin(msg({ fromMe: false }))).toBe(true);
+    expect(canPin(msg({ chatJid: '100000000000001@lid' }))).toBe(true);
+    expect(canPin(msg({ chatJid: '120363000000000001@g.us' }))).toBe(true);
+  });
+
+  it('refuses channels, broadcasts, statuses and deletions', () => {
+    expect(canPin(msg({ chatJid: '120363000000000002@newsletter' }))).toBe(false);
+    expect(canPin(msg({ chatJid: 'status@broadcast' }))).toBe(false);
+    expect(canPin(msg({ revoked: true }))).toBe(false);
+    expect(canPin(msg({ deliveryStatus: 'pending' }))).toBe(false);
+  });
+});
+
+describe('canShowReceipts', () => {
+  it('allows only your own sent messages', () => {
+    expect(canShowReceipts(msg())).toBe(true);
+    expect(canShowReceipts(msg({ fromMe: false }))).toBe(false);
+    expect(canShowReceipts(msg({ deliveryStatus: 'pending' }))).toBe(false);
+    expect(canShowReceipts(msg({ reactionToId: 'MSG000002' }))).toBe(false);
+  });
+});
+
+describe('canRecaptionForward', () => {
+  it('allows photos, videos, GIFs and documents only', () => {
+    for (const mediaType of ['image', 'video', 'gif', 'document']) {
+      expect(canRecaptionForward(msg({ mediaType }))).toBe(true);
+    }
+    for (const mediaType of [null, 'audio', 'sticker']) {
+      expect(canRecaptionForward(msg({ mediaType }))).toBe(false);
+    }
   });
 });

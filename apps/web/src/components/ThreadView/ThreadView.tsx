@@ -89,6 +89,8 @@ export const ThreadView: React.FC = () => {
   // Booleans, so the memoised rows are not redrawn by every health poll.
   const canShowEdits = health?.wacliCapabilities?.editHistory === true;
   const canFillGap = health?.wacliCapabilities?.backfillBefore === true;
+  const canListReceipts = health?.wacliCapabilities?.receiptDetails === true;
+  const canPinMessages = health?.wacliCapabilities?.pinMessage === true;
   const selfUser = jidUser(health?.doctor?.linkedJid) || null;
 
   // Asleep, nothing reaches wacli: what is on screen stays as it was.
@@ -610,6 +612,8 @@ export const ThreadView: React.FC = () => {
                   onMessageAction={onMessageAction}
                   canShowEdits={canShowEdits}
                   canFillGap={canFillGap}
+                  canListReceipts={canListReceipts}
+                  canPinMessages={canPinMessages}
                   selfUser={selfUser}
                 />
               </React.Fragment>

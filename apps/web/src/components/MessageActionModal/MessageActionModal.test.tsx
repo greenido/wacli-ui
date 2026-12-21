@@ -17,6 +17,8 @@ const deleteMessage = vi.hoisted(() => vi.fn());
 const forwardMessage = vi.hoisted(() => vi.fn());
 const getMessageEdits = vi.hoisted(() => vi.fn());
 const backfillHistory = vi.hoisted(() => vi.fn());
+const pinMessage = vi.hoisted(() => vi.fn());
+const getMessage = vi.hoisted(() => vi.fn());
 
 vi.mock('../../api/client.ts', () => ({
   api: {
@@ -29,6 +31,8 @@ vi.mock('../../api/client.ts', () => ({
     forwardMessage,
     getMessageEdits,
     backfillHistory,
+    pinMessage,
+    getMessage,
   },
   ApiClientError: class extends Error {},
 }));
@@ -76,8 +80,8 @@ function msg(overrides: Partial<UnifiedMessage> = {}): UnifiedMessage {
   };
 }
 
-function open(kind: MessageActionKind, message: UnifiedMessage = msg()) {
-  useAppStore.getState().openMessageAction({ kind, msg: message, chatJid: ADA, chatName: 'Ada Lovelace' });
+function open(kind: MessageActionKind, message: UnifiedMessage = msg(), chatJid: string = ADA) {
+  useAppStore.getState().openMessageAction({ kind, msg: message, chatJid, chatName: 'Ada Lovelace' });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -101,6 +105,7 @@ describe('MessageActionModal', () => {
     editMessage.mockResolvedValue({ edited: true });
     deleteMessage.mockResolvedValue({ deleted: true });
     forwardMessage.mockResolvedValue({ forwarded: true, to: CHARLES.jid, messageId: 'MSG000099' });
+    pinMessage.mockResolvedValue({ pinned: true, duration: '7d' });
   });
 
   afterEach(() => {
@@ -304,6 +309,136 @@ describe('MessageActionModal', () => {
       await waitFor(() => expect(localStorage.getItem('wacli_safe_mode')).toBe('true'));
 
       expect(screen.getByRole('button', { name: 'ASK YOUR PHONE' })).toBeDisabled();
+    });
+  });
+
+  describe('forward with a new caption (wacli 0.29+)', () => {
+    const photo = () => msg({ text: '', displayText: '', mediaType: 'image', mediaCaption: 'At the beach' });
+
+    beforeEach(() => {
+      getHealth.mockResolvedValue({
+        wacliInstalled: true,
+        wacliWorking: true,
+        processState: 'running',
+        statusSummary: 'ok',
+        wacliCapabilities: { forwardCaption: true },
+      });
+    });
+
+    it('sends a changed caption', async () => {
+      const user = userEvent.setup();
+      open('forward', photo());
+      await live();
+
+      const caption = await screen.findByRole('textbox', { name: 'Caption' });
+      expect(caption).toHaveValue('At the beach');
+      await user.clear(caption);
+      await user.type(caption, 'For you');
+      await user.click(await screen.findByRole('option', { name: /Charles Babbage/ }));
+      await user.click(screen.getByRole('button', { name: 'FORWARD' }));
+
+      expect(forwardMessage).toHaveBeenCalledWith(expect.objectContaining({ caption: 'For you' }));
+    });
+
+    it('sends an emptied caption as a removal, and says so', async () => {
+      const user = userEvent.setup();
+      open('forward', photo());
+      await live();
+
+      await user.clear(await screen.findByRole('textbox', { name: 'Caption' }));
+      expect(screen.getByText('Goes without a caption.')).toBeInTheDocument();
+      await user.click(await screen.findByRole('option', { name: /Charles Babbage/ }));
+      await user.click(screen.getByRole('button', { name: 'FORWARD' }));
+
+      expect(forwardMessage).toHaveBeenCalledWith(expect.objectContaining({ caption: '' }));
+    });
+
+    it('leaves the caption alone when it was not touched', async () => {
+      const user = userEvent.setup();
+      open('forward', photo());
+      await live();
+
+      await screen.findByRole('textbox', { name: 'Caption' });
+      await user.click(await screen.findByRole('option', { name: /Charles Babbage/ }));
+      await user.click(screen.getByRole('button', { name: 'FORWARD' }));
+
+      expect(forwardMessage.mock.calls[0][0]).not.toHaveProperty('caption');
+    });
+
+    it('offers no caption for text, or on an older wacli', async () => {
+      open('forward');
+      await live();
+      await screen.findByRole('option', { name: /Charles Babbage/ });
+      expect(screen.queryByRole('textbox', { name: 'Caption' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('pin', () => {
+    it('pins for 7 days by default, or the lifetime picked', async () => {
+      const user = userEvent.setup();
+      open('pin');
+      await live();
+
+      expect(screen.getByRole('radio', { name: '7 days' })).toBeChecked();
+      await user.click(screen.getByRole('radio', { name: '30 days' }));
+      await user.click(screen.getByRole('button', { name: 'PIN' }));
+
+      expect(pinMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ chat: ADA, id: 'MSG000001', duration: '30d', confirm: true })
+      );
+      expect(pinMessage.mock.calls[0][0]).not.toHaveProperty('unpin');
+    });
+
+    it('unpins without a lifetime', async () => {
+      const user = userEvent.setup();
+      open('pin');
+      await live();
+
+      await user.click(screen.getByRole('button', { name: 'UNPIN' }));
+
+      expect(pinMessage).toHaveBeenCalledWith(expect.objectContaining({ unpin: true }));
+      expect(pinMessage.mock.calls[0][0]).not.toHaveProperty('duration');
+    });
+
+    it('warns about admin-only groups only in a group', async () => {
+      open('pin', msg(), '120363000000000001@g.us');
+      await live();
+      expect(screen.getByText(/only admins can pin/)).toBeInTheDocument();
+    });
+
+    it('is refused in safe mode', async () => {
+      getMode.mockResolvedValue({ readOnly: true });
+      open('pin');
+      await waitFor(() => expect(localStorage.getItem('wacli_safe_mode')).toBe('true'));
+
+      expect(screen.getByRole('button', { name: 'PIN' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'UNPIN' })).toBeDisabled();
+    });
+  });
+
+  describe('receipts', () => {
+    it('lists who read it and who it only reached', async () => {
+      getMessage.mockResolvedValue({
+        ...msg(),
+        receipts: [
+          { jid: '15550100002@s.whatsapp.net', name: 'Charles Babbage', status: 'read', at: '2026-12-21T10:01:00Z' },
+          { jid: '15550100003@s.whatsapp.net', name: '', status: 'delivered', at: '2026-12-21T10:00:30Z' },
+        ],
+      });
+      open('receipts', msg(), '120363000000000001@g.us');
+
+      expect(await screen.findByText('Read (1)')).toBeInTheDocument();
+      expect(screen.getByText('Charles Babbage')).toBeInTheDocument();
+      expect(screen.getByText('Delivered (1)')).toBeInTheDocument();
+      // No name known: the number stands in.
+      expect(screen.getByText('15550100003')).toBeInTheDocument();
+      expect(getMessage).toHaveBeenCalledWith({ chat: '120363000000000001@g.us', id: 'MSG000001' });
+    });
+
+    it('says plainly when nobody has reported yet', async () => {
+      getMessage.mockResolvedValue({ ...msg(), receipts: [] });
+      open('receipts');
+      expect(await screen.findByText(/Nobody has reported this message yet/)).toBeInTheDocument();
     });
   });
 

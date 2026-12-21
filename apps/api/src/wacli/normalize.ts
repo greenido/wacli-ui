@@ -6,6 +6,7 @@ import type {
   RawGroup,
   RawMessage,
   RawWebhookMessage,
+  RecipientReceipt,
   UnifiedChat,
   UnifiedContact,
   UnifiedDoctor,
@@ -218,6 +219,20 @@ function hdParentFrom(parent: unknown): { hdParentMsgId: string } | undefined {
   return typeof parent === 'string' && parent.trim() ? { hdParentMsgId: parent.trim() } : undefined;
 }
 
+/** Each recipient's receipt, as `messages show` reports them (wacli 0.29+). */
+function receiptsFrom(raw: RawMessage['Receipts']): { receipts: RecipientReceipt[] } | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const receipts = raw
+    .filter((r) => r && typeof r.RecipientJID === 'string' && r.RecipientJID)
+    .map((r) => ({
+      jid: r.RecipientJID!,
+      name: (r.RecipientName ?? '').trim(),
+      status: r.Status ?? '',
+      at: r.Timestamp && !r.Timestamp.startsWith('0001-') ? r.Timestamp : null,
+    }));
+  return { receipts };
+}
+
 export function normalizeMessage(raw: RawMessage): UnifiedMessage {
   const chatJid = raw.ChatJID ?? '';
   const text = raw.Text ?? '';
@@ -263,6 +278,7 @@ export function normalizeMessage(raw: RawMessage): UnifiedMessage {
         mentionedJids: raw.mentioned_jids.filter((jid): jid is string => typeof jid === 'string'),
       }),
     ...hdParentFrom(raw.ParentMsgID),
+    ...(raw.FromMe && receiptsFrom(raw.Receipts)),
   };
 }
 

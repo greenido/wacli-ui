@@ -68,6 +68,24 @@ export interface UnifiedMessage {
    * copy to the first once both are stored. Absent for older history.
    */
   hdParentMsgId?: string;
+  /**
+   * Each recipient's report on an outgoing message (wacli 0.29+). Filled only
+   * when one message is read on its own, never in a thread page.
+   */
+  receipts?: RecipientReceipt[];
+}
+
+/**
+ * One recipient's report on an outgoing message (wacli 0.29+): the furthest it
+ * got for them. Only `messages show` returns these.
+ */
+export interface RecipientReceipt {
+  jid: string;
+  /** The name wacli knows them by; empty when it knows none. */
+  name: string;
+  status: 'delivered' | 'read' | 'played' | string;
+  /** When they reported it, ISO 8601. */
+  at: string | null;
 }
 
 /**
@@ -224,7 +242,10 @@ export type WacliCapability =
   | 'mentionNames'
   | 'editMentions'
   | 'sendContact'
-  | 'whatsappLists';
+  | 'whatsappLists'
+  | 'receiptDetails'
+  | 'pinMessage'
+  | 'forwardCaption';
 
 export interface ScheduledMessage {
   id: string;
@@ -348,6 +369,8 @@ export interface RawMessage {
   ParentMsgID?: string;
   /** wacli 0.29+: `HD_IMAGE_DUAL_UPLOAD` or `HD_VIDEO_DUAL_UPLOAD`. */
   AssociationType?: string;
+  /** wacli 0.29+, `messages show` only: each recipient's report on a message you sent. */
+  Receipts?: { RecipientJID?: string; RecipientName?: string; Status?: string; Timestamp?: string }[] | null;
 }
 
 export interface RawWebhookMessage {
