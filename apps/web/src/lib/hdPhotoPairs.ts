@@ -9,28 +9,39 @@ function pairCaption(msg: UnifiedMessage): string | null {
   return msg.mediaCaption?.trim() || null;
 }
 
+/** Media that WhatsApp can send twice, as a standard and an HD copy. */
+const HD_MEDIA = new Set(['image', 'video', 'gif']);
+
 /**
- * Drops the second copy of a photo sent in HD.
+ * Drops the second copy of a photo or video sent in HD.
  *
- * A phone sending a photo in HD sends it twice: a standard-quality message and,
+ * A phone sending in HD sends the media twice: a standard-quality message and,
  * a second or two later, the HD upload as a message of its own that WhatsApp
- * ties to the first. Phones fold the two into one bubble. wacli stores both and
- * passes on nothing that ties them, so the thread showed the photo twice.
+ * ties to the first. Phones fold the two into one bubble.
  *
- * Without that tie, the pair is recognised by what it shares: the same sender,
- * an image each, the same caption, seconds apart. The caption is required. An
- * album is also captionless images from one sender a second apart, and without
- * the file sizes, which wacli does not report, the two cannot be told apart.
+ * wacli 0.29+ passes that tie on (`hdParentMsgId`), so a linked copy is dropped
+ * whenever its standard copy is in the same list, captioned or not.
+ *
+ * Older history has no link. There the pair is recognised by what it shares:
+ * the same sender, an image each, the same caption, seconds apart. The caption
+ * is required. An album is also captionless images from one sender a second
+ * apart, and nothing else tells the two apart.
  *
  * The first message stays: it is the one replies and reactions point at.
  *
  * @param messages Oldest first, as the thread draws them.
  */
 export function collapseHdPhotoPairs(messages: UnifiedMessage[]): UnifiedMessage[] {
+  const present = new Set(messages.map((m) => m.msgId));
   const paired = new Set<string>();
   const kept: UnifiedMessage[] = [];
 
   for (const msg of messages) {
+    if (isLinkedHdCopy(msg, present)) {
+      // Its standard copy must not also pair with a later lookalike.
+      paired.add(msg.hdParentMsgId!);
+      continue;
+    }
     const caption = pairCaption(msg);
     let isSecondCopy = false;
     if (caption) {
@@ -57,4 +68,21 @@ export function collapseHdPhotoPairs(messages: UnifiedMessage[]): UnifiedMessage
 
   // Unchanged, the same array, so nothing downstream recomputes for nothing.
   return kept.length === messages.length ? messages : kept;
+}
+
+/**
+ * An HD copy wacli linked to a standard copy that is also in the list. When
+ * the standard copy is on a page not loaded yet, the HD copy shows until it is,
+ * rather than the media vanishing.
+ */
+function isLinkedHdCopy(msg: UnifiedMessage, present: Set<string>): boolean {
+  const parent = msg.hdParentMsgId;
+  return (
+    !!parent &&
+    parent !== msg.msgId &&
+    present.has(parent) &&
+    HD_MEDIA.has(msg.mediaType ?? '') &&
+    !msg.revoked &&
+    msg.deliveryStatus !== 'pending'
+  );
 }

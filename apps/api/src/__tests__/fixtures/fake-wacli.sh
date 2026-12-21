@@ -9,11 +9,16 @@
 #
 # `sync --help` is the supervisor asking which flags `sync` takes, not a launch,
 # so it is answered before the log. It names --send-spacing only when
-# $FAKE_SEND_SPACING is set, the way a wacli older than 0.15.1 does not.
+# $FAKE_SEND_SPACING is set, the way a wacli older than 0.15.1 does not, and
+# --webhook-secret-file only when $FAKE_SECRET_FILE is set (0.29.0 and later).
 if [ "$*" = 'sync --help' ]; then
   echo 'Usage: wacli sync [flags]'
   if [ -n "$FAKE_SEND_SPACING" ]; then
     echo '      --send-spacing string   pace delegated sends in follow mode'
+  fi
+  echo '      --webhook-secret string   HMAC-SHA256 secret for X-Wacli-Signature header'
+  if [ -n "$FAKE_SECRET_FILE" ]; then
+    echo '      --webhook-secret-file string   read the webhook signing secret from a file'
   fi
   exit 0
 fi

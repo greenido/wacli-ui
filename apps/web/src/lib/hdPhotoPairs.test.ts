@@ -93,4 +93,64 @@ describe('collapseHdPhotoPairs', () => {
     ];
     expect(collapseHdPhotoPairs(thread)).toBe(thread);
   });
+
+  describe('with wacli 0.29’s HD link', () => {
+    it('drops a linked captionless HD photo that the caption rule could not', () => {
+      const thread = [
+        photo('sd', '2026-11-28T10:00:00Z', null),
+        photo('hd', '2026-11-28T10:00:02Z', null, { hdParentMsgId: 'sd' }),
+      ];
+      expect(ids(collapseHdPhotoPairs(thread))).toEqual(['sd']);
+    });
+
+    it('drops a linked HD video and GIF', () => {
+      const thread = [
+        message('v-sd', '2026-11-28T10:00:00Z', { mediaType: 'video' }),
+        message('v-hd', '2026-11-28T10:00:03Z', { mediaType: 'video', hdParentMsgId: 'v-sd' }),
+        message('g-sd', '2026-11-28T10:01:00Z', { mediaType: 'gif' }),
+        message('g-hd', '2026-11-28T10:01:03Z', { mediaType: 'gif', hdParentMsgId: 'g-sd' }),
+      ];
+      expect(ids(collapseHdPhotoPairs(thread))).toEqual(['v-sd', 'g-sd']);
+    });
+
+    it('keeps an album of captionless photos that carry no link', () => {
+      const thread = [
+        photo('a1', '2026-11-28T10:00:00Z', null),
+        photo('a2', '2026-11-28T10:00:01Z', null),
+        photo('hd1', '2026-11-28T10:00:02Z', null, { hdParentMsgId: 'a1' }),
+      ];
+      expect(ids(collapseHdPhotoPairs(thread))).toEqual(['a1', 'a2']);
+    });
+
+    it('shows the HD copy while its standard copy is not loaded', () => {
+      const thread = [photo('hd', '2026-11-28T10:00:02Z', null, { hdParentMsgId: 'older-page' })];
+      expect(collapseHdPhotoPairs(thread)).toBe(thread);
+    });
+
+    it('folds the copies whatever order they arrive in', () => {
+      const thread = [
+        photo('hd', '2026-11-28T10:00:00Z', null, { hdParentMsgId: 'sd' }),
+        photo('sd', '2026-11-28T10:00:00Z', null),
+      ];
+      expect(ids(collapseHdPhotoPairs(thread))).toEqual(['sd']);
+    });
+
+    it('does not let a linked pair’s standard copy pair again on caption', () => {
+      const thread = [
+        photo('sd', '2026-11-28T10:00:00Z', 'Same'),
+        photo('hd', '2026-11-28T10:00:02Z', 'Same', { hdParentMsgId: 'sd' }),
+        photo('again', '2026-11-28T10:00:04Z', 'Same'),
+      ];
+      expect(ids(collapseHdPhotoPairs(thread))).toEqual(['sd', 'again']);
+    });
+
+    it('never hides a deleted copy or a link to itself', () => {
+      const thread = [
+        photo('sd', '2026-11-28T10:00:00Z', null),
+        photo('hd', '2026-11-28T10:00:02Z', null, { hdParentMsgId: 'sd', revoked: true }),
+        photo('self', '2026-11-28T10:00:03Z', null, { hdParentMsgId: 'self' }),
+      ];
+      expect(collapseHdPhotoPairs(thread)).toBe(thread);
+    });
+  });
 });

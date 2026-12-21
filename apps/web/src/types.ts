@@ -75,6 +75,12 @@ export interface UnifiedMessage {
   mentionedJids?: string[];
   /** The @mentions in its text that could be resolved to a person. */
   mentions?: MessageMention[];
+  /**
+   * The standard-quality copy this message is the HD upload of (wacli 0.29+).
+   * A phone sending in HD sends a photo or video twice; wacli links the second
+   * copy to the first once both are stored. Absent for older history.
+   */
+  hdParentMsgId?: string;
 }
 
 /**

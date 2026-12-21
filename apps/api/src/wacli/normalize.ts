@@ -210,6 +210,14 @@ export function splitQuotedDisplay(
   };
 }
 
+/**
+ * The standard copy an HD upload belongs to. wacli reports the link only once
+ * it has matched both copies in the store, so a value here can be trusted.
+ */
+function hdParentFrom(parent: unknown): { hdParentMsgId: string } | undefined {
+  return typeof parent === 'string' && parent.trim() ? { hdParentMsgId: parent.trim() } : undefined;
+}
+
 export function normalizeMessage(raw: RawMessage): UnifiedMessage {
   const chatJid = raw.ChatJID ?? '';
   const text = raw.Text ?? '';
@@ -254,6 +262,7 @@ export function normalizeMessage(raw: RawMessage): UnifiedMessage {
       raw.mentioned_jids.length > 0 && {
         mentionedJids: raw.mentioned_jids.filter((jid): jid is string => typeof jid === 'string'),
       }),
+    ...hdParentFrom(raw.ParentMsgID),
   };
 }
 
@@ -281,6 +290,7 @@ export function normalizeWebhookMessage(raw: RawWebhookMessage): UnifiedMessage 
     bookmarked: false,
     edited: false,
     revoked: false,
+    ...hdParentFrom(raw.ParentMsgID),
   };
 }
 
