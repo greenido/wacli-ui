@@ -15,6 +15,7 @@ const FAKE_ENV = [
   'FAKE_PIDS',
   'FAKE_DELEGATES',
   'FAKE_SEND_SPACING',
+  'FAKE_SECRET_FILE',
 ] as const;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -94,6 +95,7 @@ describe('Sync daemon supervision with real processes', () => {
     process.env.FAKE_PIDS = path.join(dir, 'sync.pids');
     delete process.env.WACLI_SEND_SPACING;
     delete process.env.FAKE_SEND_SPACING;
+    delete process.env.FAKE_SECRET_FILE;
     pm = new WacliProcessManager({ apiPort: 1, respawnDebounceMs: 50 });
   });
 
@@ -242,5 +244,40 @@ describe('Sync daemon supervision with real processes', () => {
     pm.start();
     await waitFor(() => pm.isDaemonConnected(), 'the daemon to connect again');
     expect(syncLines()[1]).not.toContain('--send-spacing');
+  });
+
+  it('hands a wacli 0.29+ the webhook secret in a private file, not on the command line', async () => {
+    process.env.FAKE_SECRET_FILE = '1';
+    pm.start();
+    await waitFor(() => pm.isDaemonConnected(), 'the daemon to connect');
+
+    const line = syncLines()[0];
+    // Anyone on the machine can read a command line with `ps`.
+    expect(line).not.toContain(pm.getWebhookSecret());
+    expect(line).not.toMatch(/--webhook-secret\s/);
+    const file = /--webhook-secret-file (\S+)/.exec(line)?.[1];
+    expect(file).toBeTruthy();
+    expect(fs.readFileSync(file!, 'utf8')).toBe(pm.getWebhookSecret());
+    expect(fs.statSync(file!).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(path.dirname(file!)).mode & 0o777).toBe(0o700);
+
+    // Removed by the temp cleaner while the daemon ran: the respawn writes it again.
+    fs.rmSync(path.dirname(file!), { recursive: true, force: true });
+    await pm.executeExclusive(async () => {});
+    await waitFor(() => pm.isDaemonConnected() && syncLines().length === 2, 'the daemon to come back');
+    const again = /--webhook-secret-file (\S+)/.exec(syncLines()[1])?.[1];
+    expect(fs.readFileSync(again!, 'utf8')).toBe(pm.getWebhookSecret());
+
+    await pm.stop();
+    pm.dispose();
+    expect(fs.existsSync(path.dirname(again!))).toBe(false);
+  });
+
+  it('passes the secret as a flag to a wacli without --webhook-secret-file', async () => {
+    pm.start();
+    await waitFor(() => pm.isDaemonConnected(), 'the daemon to connect');
+
+    expect(syncLines()[0]).toContain(`--webhook-secret ${pm.getWebhookSecret()}`);
+    expect(syncLines()[0]).not.toContain('--webhook-secret-file');
   });
 });

@@ -51,16 +51,22 @@ export const DEFAULT_RESPAWN_DEBOUNCE_MS = 750;
 export const DEFAULT_SEND_SPACING = '1ms';
 
 /**
- * Whether this wacli's `sync` takes `--send-spacing` (0.15.1 and later). An
- * older one refuses to start on a flag it does not know, so the flag is only
- * passed once `sync --help` has named it. Help is printed before anything opens
- * the store, so asking works while a daemon holds the lock.
+ * What this wacli's `sync --help` prints, to learn which optional flags it
+ * takes: `--send-spacing` (0.15.1 and later), `--webhook-secret-file` (0.29.0
+ * and later). An older one refuses to start on a flag it does not know, so a
+ * flag is only passed once help has named it. Help is printed before anything
+ * opens the store, so asking works while a daemon holds the lock.
  *
  * Synchronous because spawning is; the manager asks once per binary.
  */
-export function syncSupportsSendSpacing(bin: string): boolean {
+export function syncHelpText(bin: string): string {
   const probe = spawnSync(bin, ['sync', '--help'], { encoding: 'utf8', timeout: 5_000 });
-  return `${probe.stdout ?? ''}${probe.stderr ?? ''}`.includes('--send-spacing');
+  return `${probe.stdout ?? ''}${probe.stderr ?? ''}`;
+}
+
+/** Whether `sync --help` output names `flag` as a flag of its own. */
+export function syncHelpNames(help: string, flag: string): boolean {
+  return new RegExp(`(^|\\s)${flag}(\\s|=|$)`, 'm').test(help);
 }
 
 /**
@@ -166,8 +172,13 @@ export class WacliProcessManager {
   private daemonConnected = false;
   /** PIDs we have spawned, so a lock held by one is never read as external. */
   private spawnedPids: number[] = [];
-  /** What syncSupportsSendSpacing() said, and about which binary. */
-  private sendSpacingProbe: { bin: string; supported: boolean } | null = null;
+  /** What syncHelpText() printed, and for which binary. */
+  private syncHelpProbe: { bin: string; help: string } | null = null;
+  /**
+   * The private directory holding the webhook secret for `--webhook-secret-file`.
+   * Made on first use, removed when this process goes down.
+   */
+  private secretDir: string | null = null;
   private onStateChange?: (state: ProcessState, reason?: string) => void;
   private onLifecycleEvent?: (event: Record<string, unknown>) => void;
   /** SIGINTs the daemon if this process goes down; held so dispose() can drop it. */
@@ -179,6 +190,7 @@ export class WacliProcessManager {
         // ignore
       }
     }
+    this.removeSecretFile();
   };
 
   constructor(options: ProcessManagerOptions) {
@@ -205,6 +217,7 @@ export class WacliProcessManager {
    * if one is running, or nothing will be left to shut it down.
    */
   public dispose(): void {
+    this.removeSecretFile();
     shutdownCleanups.delete(this.shutdownCleanup);
     if (shutdownCleanups.size === 0) {
       unregisterShutdownHooks();
@@ -370,8 +383,7 @@ export class WacliProcessManager {
       '--events',
       '--webhook',
       webhookUrl,
-      '--webhook-secret',
-      this.webhookSecret,
+      ...this.webhookSecretArgs(bin),
       '--webhook-allow-private',
       '--webhook-events',
       'message,receipt,chat_presence',
@@ -396,7 +408,7 @@ export class WacliProcessManager {
     }
 
     const sendSpacing = process.env.WACLI_SEND_SPACING ?? DEFAULT_SEND_SPACING;
-    if (sendSpacing && this.supportsSendSpacing(bin)) {
+    if (sendSpacing && this.syncTakes(bin, '--send-spacing')) {
       args.push('--send-spacing', sendSpacing);
     }
 
@@ -464,11 +476,60 @@ export class WacliProcessManager {
   }
 
   /** Asked on the first spawn, not on each respawn after an exclusive command. */
-  private supportsSendSpacing(bin: string): boolean {
-    if (this.sendSpacingProbe?.bin !== bin) {
-      this.sendSpacingProbe = { bin, supported: syncSupportsSendSpacing(bin) };
+  private syncTakes(bin: string, flag: string): boolean {
+    if (this.syncHelpProbe?.bin !== bin) {
+      this.syncHelpProbe = { bin, help: syncHelpText(bin) };
     }
-    return this.sendSpacingProbe.supported;
+    return syncHelpNames(this.syncHelpProbe.help, flag);
+  }
+
+  /**
+   * How the daemon gets the webhook's HMAC key.
+   *
+   * On the command line (`--webhook-secret`) the key is readable by every local
+   * user through `ps` for as long as the daemon runs, and with it anyone on the
+   * machine could post forged messages to the console's webhook. wacli 0.29+
+   * reads it from a file instead, which this keeps in a directory only this
+   * user can open. An older wacli, or a file that cannot be written, falls back
+   * to the flag rather than not starting.
+   */
+  private webhookSecretArgs(bin: string): string[] {
+    if (this.syncTakes(bin, '--webhook-secret-file')) {
+      try {
+        return ['--webhook-secret-file', this.writeSecretFile()];
+      } catch (err) {
+        logger.warn('process', 'Could not write the webhook secret file; passing it as a flag', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    return ['--webhook-secret', this.webhookSecret];
+  }
+
+  /**
+   * Writes the secret for the next spawn. Written again each time: wacli reads
+   * it only at startup, and macOS clears temp files nobody has touched in a few
+   * days, which a long-running daemon's respawn would otherwise trip over.
+   */
+  private writeSecretFile(): string {
+    if (!this.secretDir || !fs.existsSync(this.secretDir)) {
+      // mkdtemp makes the directory 0700: only this user can list or open it.
+      this.secretDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wacli-ui-'));
+    }
+    const file = path.join(this.secretDir, 'webhook-secret');
+    fs.writeFileSync(file, this.webhookSecret, { mode: 0o600 });
+    fs.chmodSync(file, 0o600);
+    return file;
+  }
+
+  private removeSecretFile(): void {
+    if (!this.secretDir) return;
+    try {
+      fs.rmSync(this.secretDir, { recursive: true, force: true });
+    } catch {
+      // best effort on the way down
+    }
+    this.secretDir = null;
   }
 
   public async restart(): Promise<void> {

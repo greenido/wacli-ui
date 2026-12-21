@@ -193,6 +193,30 @@ describe('Normalize utilities', () => {
     expect(msg.text).toBe('Sent from phone');
   });
 
+  it('carries wacli 0.29’s HD link from a stored message and a webhook', () => {
+    const hd = normalizeMessage({
+      MsgID: 'HD-1',
+      MediaType: 'image',
+      ParentMsgID: 'SD-1',
+      AssociationType: 'HD_IMAGE_DUAL_UPLOAD',
+    });
+    expect(hd.hdParentMsgId).toBe('SD-1');
+
+    const live = normalizeWebhookMessage({
+      Chat: '15551234567@s.whatsapp.net',
+      ID: 'HD-2',
+      Timestamp: '2026-12-21T12:05:00Z',
+      FromMe: false,
+      MediaType: 'video',
+      ParentMsgID: 'SD-2',
+    });
+    expect(live.hdParentMsgId).toBe('SD-2');
+
+    // An older wacli, or a message that is not an HD copy, carries no key at all.
+    expect(normalizeMessage({ MsgID: 'PLAIN', MediaType: 'image' })).not.toHaveProperty('hdParentMsgId');
+    expect(normalizeMessage({ MsgID: 'BLANK', ParentMsgID: '  ' })).not.toHaveProperty('hdParentMsgId');
+  });
+
   it('normalizes doctor output', () => {
     const rawDoc = {
       store_dir: '/home/user/.wacli',
