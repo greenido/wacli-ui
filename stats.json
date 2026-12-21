@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-20T12:31:28.921Z",
+  "updatedAt": "2026-12-21T15:39:36.301Z",
   "package": "wacli-mission-control",
   "repo": "greenido/wacli-ui",
   "npm": {
@@ -115,11 +115,12 @@
       { "day": "2026-12-16", "downloads": 117 },
       { "day": "2026-12-17", "downloads": 84 },
       { "day": "2026-12-18", "downloads": 58 },
-      { "day": "2026-12-19", "downloads": 39 }
+      { "day": "2026-12-19", "downloads": 39 },
+      { "day": "2026-12-20", "downloads": 4 }
     ],
     "versions": {
-      "asOf": "2026-12-20",
-      "downloads": { "0.1.0": 8, "0.1.1": 9, "0.1.2": 9, "0.1.3": 9, "0.1.4": 9, "0.1.5": 9, "0.1.6": 9, "0.1.7": 9, "0.1.8": 10, "0.2.0": 10, "0.2.1": 10, "0.2.10": 8, "0.2.11": 9, "0.2.12": 10, "0.2.13": 18, "0.2.14": 31, "0.2.15": 20, "0.2.16": 316, "0.2.17": 235, "0.2.2": 9, "0.2.4": 102, "0.2.5": 8, "0.2.6": 14, "0.2.7": 10, "0.2.8": 10, "0.2.9": 9 }
+      "asOf": "2026-12-21",
+      "downloads": { "0.1.0": 8, "0.1.1": 9, "0.1.2": 9, "0.1.3": 9, "0.1.4": 9, "0.1.5": 9, "0.1.6": 9, "0.1.7": 9, "0.1.8": 10, "0.2.0": 10, "0.2.1": 10, "0.2.10": 8, "0.2.11": 9, "0.2.12": 10, "0.2.13": 18, "0.2.14": 23, "0.2.15": 19, "0.2.16": 246, "0.2.17": 236, "0.2.2": 9, "0.2.4": 103, "0.2.5": 8, "0.2.6": 14, "0.2.7": 10, "0.2.8": 10, "0.2.9": 9 }
     }
   },
   "github": {
@@ -132,7 +133,8 @@
       { "day": "2026-12-17", "stars": 4, "forks": 0, "watchers": 0, "openIssues": 3 },
       { "day": "2026-12-18", "stars": 4, "forks": 0, "watchers": 0, "openIssues": 3 },
       { "day": "2026-12-19", "stars": 4, "forks": 0, "watchers": 0, "openIssues": 3 },
-      { "day": "2026-12-20", "stars": 4, "forks": 0, "watchers": 0, "openIssues": 3 }
+      { "day": "2026-12-20", "stars": 4, "forks": 0, "watchers": 0, "openIssues": 3 },
+      { "day": "2026-12-21", "stars": 4, "forks": 0, "watchers": 0, "openIssues": 3 }
     ],
     "views": [
       { "day": "2026-11-26", "count": 4, "uniques": 2 },
@@ -158,7 +160,8 @@
       { "day": "2026-12-16", "count": 2, "uniques": 1 },
       { "day": "2026-12-17", "count": 4, "uniques": 2 },
       { "day": "2026-12-18", "count": 1, "uniques": 1 },
-      { "day": "2026-12-19", "count": 2, "uniques": 2 }
+      { "day": "2026-12-19", "count": 2, "uniques": 2 },
+      { "day": "2026-12-20", "count": 0, "uniques": 0 }
     ],
     "clones": [
       { "day": "2026-11-26", "count": 43, "uniques": 20 },
@@ -184,15 +187,16 @@
       { "day": "2026-12-16", "count": 12, "uniques": 10 },
       { "day": "2026-12-17", "count": 11, "uniques": 9 },
       { "day": "2026-12-18", "count": 9, "uniques": 5 },
-      { "day": "2026-12-19", "count": 18, "uniques": 12 }
+      { "day": "2026-12-19", "count": 18, "uniques": 12 },
+      { "day": "2026-12-20", "count": 18, "uniques": 12 }
     ],
     "referrers": {
-      "asOf": "2026-12-20",
+      "asOf": "2026-12-21",
       "items": [
         { "referrer": "Google", "count": 4, "uniques": 2 },
-        { "referrer": "github.com", "count": 2, "uniques": 2 },
         { "referrer": "greenido.dev", "count": 2, "uniques": 2 },
-        { "referrer": "ido-green.appspot.com", "count": 2, "uniques": 2 }
+        { "referrer": "ido-green.appspot.com", "count": 2, "uniques": 2 },
+        { "referrer": "github.com", "count": 1, "uniques": 1 }
       ]
     }
   }
