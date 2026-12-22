@@ -59,8 +59,49 @@ describe('collapseBotPlaceholders', () => {
   });
 
   it('breaks a run at a message with content', () => {
-    const thread = [message('r1'), said('t', 'Done'), message('r2')];
+    const thread = [message('r1'), said('t', 'Still there?', { fromMe: true }), message('r2')];
     expect(summary(collapseBotPlaceholders(BOT, thread))).toEqual(['r1×1', 't', 'r2×1']);
+  });
+
+  it('hides the status signals around a reply that has text, from both sides', () => {
+    const thread = [
+      said('q', 'Track my flight', { fromMe: true }),
+      message('s1'),
+      message('s2'),
+      said('r', 'On time.'),
+      message('s3'),
+      mine('s4'),
+      message('s5'),
+    ];
+    expect(summary(collapseBotPlaceholders(BOT, thread))).toEqual(['q', 'r']);
+  });
+
+  it('keeps the row of an unread reply when only the next prompt was answered', () => {
+    const thread = [
+      said('q1', 'First', { fromMe: true }),
+      message('lost1'),
+      message('lost2'),
+      said('q2', 'Second', { fromMe: true }),
+      message('s1'),
+      said('r2', 'Answer'),
+    ];
+    expect(summary(collapseBotPlaceholders(BOT, thread))).toEqual(['q1', 'lost1×2', 'q2', 'r2']);
+  });
+
+  it('keeps lost replies that only share a stretch of history with a readable one', () => {
+    const thread = [
+      said('r', 'Readable', { ts: '2026-12-01T10:00:00Z' }),
+      message('s', { ts: '2026-12-01T10:05:00Z' }),
+      message('lost1', { ts: '2026-12-01T10:05:01Z' }),
+      message('lost2', { ts: '2026-12-04T09:00:00Z' }),
+      said('later', 'Readable again', { ts: '2026-12-10T10:00:00Z' }),
+    ];
+    expect(summary(collapseBotPlaceholders(BOT, thread))).toEqual(['r', 'lost1×2', 'later']);
+  });
+
+  it('does not take a deleted reply for one that has text', () => {
+    const thread = [message('gone', { revoked: true }), message('r1')];
+    expect(summary(collapseBotPlaceholders(BOT, thread))).toEqual(['gone', 'r1×1']);
   });
 
   it('does not fold media, deletions or pending sends', () => {

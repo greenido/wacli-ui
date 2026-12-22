@@ -20,15 +20,51 @@ function isEmptyPlaceholder(msg: UnifiedMessage): boolean {
   );
 }
 
+/** How far from a readable reply an empty row can still be its status signal. */
+const STATUS_WINDOW_MS = 5 * 60_000;
+
 /**
- * Folds each run of empty "(message)" rows in a bot chat into one row.
+ * The empty rows that are only the bot's status signals ("working",
+ * "responding") around a reply we can read.
  *
- * wacli 0.26 cannot read the payloads Meta AI answers with (rich responses),
- * and it stores every streamed chunk of an answer as a message of its own, so
- * one reply arrived as dozens of identical empty bubbles. Upstream fix:
- * openclaw/wacli#582 (issue #591). Until it ships, and for the rows already
- * stored without text, the thread shows one row per run, which says how many it
- * stands for.
+ * WhatsApp sends these around every Meta AI answer and wacli stores each as an
+ * empty row. A reply wacli could not read left the very same rows, so on its
+ * own a row does not say which it is. It is taken for a signal only when a bot
+ * reply with content sits within the window, with none of your messages in
+ * between: an answer to one prompt says nothing about the prompt before it.
+ *
+ * The window matters for old history. There a readable prompt can be followed
+ * by days of lost replies, which must keep their label.
+ */
+function statusSignals(messages: UnifiedMessage[]): Set<UnifiedMessage> {
+  const signals = new Set<UnifiedMessage>();
+
+  const scan = (ordered: UnifiedMessage[]) => {
+    let replyAt: number | null = null;
+    for (const msg of ordered) {
+      const at = new Date(msg.ts).getTime();
+      if (!isEmptyPlaceholder(msg)) {
+        replyAt = msg.fromMe || msg.revoked ? null : at;
+      } else if (replyAt !== null && Math.abs(at - replyAt) <= STATUS_WINDOW_MS) {
+        signals.add(msg);
+      }
+    }
+  };
+
+  scan(messages);
+  scan([...messages].reverse());
+  return signals;
+}
+
+/**
+ * Hides a bot's status signals and folds each remaining run of empty
+ * "(message)" rows in its chat into one row.
+ *
+ * Since 0.30 wacli reads what Meta AI answers, so the empty rows next to an
+ * answer carry nothing and are dropped. Before that it could not
+ * (openclaw/wacli#591), and one reply was stored as dozens of identical empty
+ * rows. Their text is gone for good, so the thread shows one row per run, which
+ * says how many it stands for.
  *
  * A run is consecutive placeholders from the same side. The first row stays:
  * it is the one the bot's later chunks edit and its reactions point at.
@@ -43,8 +79,10 @@ export function collapseBotPlaceholders(
 
   if (!messages.some(isEmptyPlaceholder)) return messages;
 
+  const signals = statusSignals(messages);
   const kept: UnifiedMessage[] = [];
   for (const msg of messages) {
+    if (signals.has(msg)) continue;
     if (!isEmptyPlaceholder(msg)) {
       kept.push(msg);
       continue;

@@ -175,7 +175,7 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
             ) : msg.placeholderRun ? (
               <span
                 className="italic text-mc-textMuted"
-                title="wacli stores Meta AI messages without their text (openclaw/wacli#591). Read them on your phone."
+                title="wacli before 0.30 stored Meta AI messages without their text (openclaw/wacli#591). Read them on your phone."
               >
                 {botPlaceholderLabel(msg)}
               </span>
