@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
-import { X, Tag, Pencil, Loader2, Check, Users, User, AlertTriangle } from 'lucide-react';
+import { X, Tag, Pencil, Loader2, Check, Users, User, AlertTriangle, RefreshCw, Shield } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
 import { useAppStore } from '../../store/appStore.ts';
 import { useHealth } from '../../hooks/useHealth.ts';
 import { useModalDialog } from '../../hooks/useModalDialog.ts';
 import { useSleepMode } from '../../hooks/useSleepMode.ts';
+import { useGroupMembers } from '../../hooks/useGroupMembers.ts';
 import { normalizeTag, suggestTags, findSimilarTag } from '../../lib/tagSuggest.ts';
-import type { UnifiedGroup } from '../../types.ts';
+import type { GroupMember, GroupMembers, GroupRole, UnifiedGroup } from '../../types.ts';
 
 function formatDate(ts: string | null): string {
   if (!ts) return '—';
@@ -21,6 +22,109 @@ const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, ch
     <span className="text-mc-text text-right truncate">{children}</span>
   </div>
 );
+
+const ROLE_LABEL: Record<GroupRole, string | null> = { superadmin: 'OWNER', admin: 'ADMIN', member: null };
+
+/** Their name, else their number, else the bare LID. */
+function memberName(m: GroupMember): string {
+  return m.name || (m.phoneJid ? `+${m.phoneJid.split('@')[0]}` : m.jid);
+}
+
+const MembersSection: React.FC<{ jid: string; isOpen: boolean; isReadOnly: boolean }> = ({
+  jid,
+  isOpen,
+  isReadOnly,
+}) => {
+  const queryClient = useQueryClient();
+  const { data, isLoading, error, supported } = useGroupMembers(jid, isOpen);
+
+  const refresh = useMutation({
+    mutationFn: () => api.refreshGroupMembers({ jid }),
+    onSuccess: (fresh) => queryClient.setQueryData<GroupMembers>(['groupMembers', jid], fresh),
+  });
+
+  if (!supported) {
+    return (
+      <p className="text-[10px] text-mc-textMuted font-sans">
+        Listing members needs wacli 0.18 or later.
+      </p>
+    );
+  }
+
+  const members = data?.members ?? [];
+  const admins = members.filter((m) => m.role !== 'member').length;
+  const selfRole = data?.selfRole;
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[11px] text-mc-textMuted tracking-wider uppercase font-semibold flex items-center gap-1.5">
+          <Users size={12} />
+          Members{data ? ` (${members.length})` : ''}
+        </div>
+        <button
+          onClick={() => refresh.mutate()}
+          disabled={isReadOnly || refresh.isPending}
+          title={
+            isReadOnly
+              ? 'Safe read-only mode is active: a live refresh writes the wacli store, so it is disabled.'
+              : 'Fetch the member list live from WhatsApp'
+          }
+          className="flex items-center gap-1 px-2 py-0.5 rounded border border-mc-border text-[10px] text-mc-textMuted hover:text-mc-accent hover:border-mc-accent/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <RefreshCw size={10} className={refresh.isPending ? 'animate-spin' : ''} />
+          <span>REFRESH</span>
+        </button>
+      </div>
+
+      {isLoading ? (
+        <div className="flex items-center gap-1.5 text-[10px] text-mc-textMuted">
+          <Loader2 size={11} className="animate-spin" /> Loading members…
+        </div>
+      ) : error ? (
+        <p className="text-[10px] text-mc-danger">{(error as Error).message}</p>
+      ) : members.length === 0 ? (
+        <p className="text-[10px] text-mc-textMuted font-sans">
+          wacli has no saved member list for this group yet. Refresh to fetch it.
+        </p>
+      ) : (
+        <>
+          <p className="text-[10px] text-mc-textMuted font-sans">
+            {admins} admin{admins === 1 ? '' : 's'}.{' '}
+            {selfRole === 'admin' || selfRole === 'superadmin'
+              ? 'You are an admin: you can delete anyone’s message for everyone.'
+              : selfRole === 'member'
+                ? 'You are a member.'
+                : 'This list does not include you.'}
+          </p>
+          <ul aria-label="Group members" className="max-h-56 overflow-y-auto rounded border border-mc-border divide-y divide-mc-border bg-mc-bg">
+            {members.map((m) => {
+              const badge = ROLE_LABEL[m.role];
+              return (
+                <li key={m.jid} className="flex items-center gap-2 px-2 py-1 text-[11px]" title={m.jid}>
+                  <span className="truncate text-mc-text">{memberName(m)}</span>
+                  {m.isSelf && <span className="text-mc-textMuted shrink-0">(you)</span>}
+                  {m.label && <span className="truncate text-mc-textMuted italic">{m.label}</span>}
+                  {badge && (
+                    <span className="ml-auto shrink-0 flex items-center gap-0.5 px-1 rounded border border-mc-accent/40 text-mc-accent text-[9px]">
+                      <Shield size={8} />
+                      {badge}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      {refresh.isError && <p className="text-[10px] text-mc-danger">{(refresh.error as Error).message}</p>}
+      <p className="text-[10px] text-mc-textMuted font-sans">
+        The list wacli last saved{data?.snapshotAt ? `, ${formatDate(data.snapshotAt)}` : ''}. Refresh asks
+        WhatsApp for the current one.
+      </p>
+    </div>
+  );
+};
 
 export const ChatInfoModal: React.FC = () => {
   const activeModal = useAppStore((s) => s.activeModal);
@@ -157,12 +261,7 @@ export const ChatInfoModal: React.FC = () => {
             )}
           </div>
 
-          {isGroup && (
-            <p className="text-[10px] text-mc-textMuted font-sans">
-              Group metadata comes from the local store. wacli has no command that lists members
-              without a live fetch, so participants are not shown here.
-            </p>
-          )}
+          {isGroup && <MembersSection jid={jid} isOpen={isOpen} isReadOnly={isReadOnly} />}
 
           {!isGroup && (
             <div className="space-y-1.5">

@@ -19,6 +19,7 @@ const getMessageEdits = vi.hoisted(() => vi.fn());
 const backfillHistory = vi.hoisted(() => vi.fn());
 const pinMessage = vi.hoisted(() => vi.fn());
 const getMessage = vi.hoisted(() => vi.fn());
+const getGroupMembers = vi.hoisted(() => vi.fn());
 
 vi.mock('../../api/client.ts', () => ({
   api: {
@@ -33,6 +34,7 @@ vi.mock('../../api/client.ts', () => ({
     backfillHistory,
     pinMessage,
     getMessage,
+    getGroupMembers,
   },
   ApiClientError: class extends Error {},
 }));
@@ -309,6 +311,73 @@ describe('MessageActionModal', () => {
       await waitFor(() => expect(localStorage.getItem('wacli_safe_mode')).toBe('true'));
 
       expect(screen.getByRole('button', { name: 'ASK YOUR PHONE' })).toBeDisabled();
+    });
+  });
+
+  describe('delete as a group admin (wacli 0.30+)', () => {
+    const GROUP = '120363000000000001@g.us';
+    const theirs = () => msg({ chatJid: GROUP, fromMe: false, senderName: 'Grace Hopper' });
+    const roster = (selfRole: string | null) => ({ groupJid: GROUP, members: [], selfRole, snapshotAt: null });
+
+    beforeEach(() => {
+      getHealth.mockResolvedValue({
+        wacliInstalled: true,
+        wacliWorking: true,
+        processState: 'running',
+        statusSummary: 'ok',
+        wacliCapabilities: { adminDelete: true, groupMembers: true },
+      });
+    });
+
+    it('lets an admin delete another member’s message for everyone', async () => {
+      const user = userEvent.setup();
+      getGroupMembers.mockResolvedValue(roster('admin'));
+      open('delete', theirs(), GROUP);
+      await live();
+
+      const button = await screen.findByRole('button', { name: 'DELETE FOR EVERYONE' });
+      expect(screen.getByText(/as a group admin/)).toBeInTheDocument();
+      await user.click(button);
+
+      expect(getGroupMembers).toHaveBeenCalledWith({ jid: GROUP });
+      expect(deleteMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ chat: GROUP, forEveryone: true, asAdmin: true })
+      );
+    });
+
+    it('sends no admin flag for delete-for-me', async () => {
+      const user = userEvent.setup();
+      getGroupMembers.mockResolvedValue(roster('admin'));
+      open('delete', theirs(), GROUP);
+      await live();
+      await screen.findByRole('button', { name: 'DELETE FOR EVERYONE' });
+
+      await user.click(screen.getByRole('button', { name: 'DELETE FOR ME' }));
+
+      expect(deleteMessage.mock.calls[0][0]).not.toHaveProperty('asAdmin');
+    });
+
+    it('offers only for-me to a plain member', async () => {
+      getGroupMembers.mockResolvedValue(roster('member'));
+      open('delete', theirs(), GROUP);
+      await live();
+      await waitFor(() => expect(getGroupMembers).toHaveBeenCalled());
+
+      expect(screen.queryByRole('button', { name: 'DELETE FOR EVERYONE' })).not.toBeInTheDocument();
+    });
+
+    it('does not ask for the roster on an older wacli or for your own message', async () => {
+      getHealth.mockResolvedValue({
+        wacliInstalled: true,
+        wacliWorking: true,
+        processState: 'running',
+        statusSummary: 'ok',
+        wacliCapabilities: { adminDelete: false, groupMembers: true },
+      });
+      open('delete', theirs(), GROUP);
+      await live();
+      expect(screen.queryByRole('button', { name: 'DELETE FOR EVERYONE' })).not.toBeInTheDocument();
+      expect(getGroupMembers).not.toHaveBeenCalled();
     });
   });
 

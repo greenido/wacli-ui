@@ -26,6 +26,7 @@ export const SLEEP_ROUTES = {
     'GET /api/history/coverage',
     'GET /api/contacts/show',
     'GET /api/groups',
+    'GET /api/groups/members',
     'GET /api/search',
     // Reads the recent-message scan, which is a wacli subprocess.
     'GET /api/waiting',
@@ -49,6 +50,7 @@ export const SLEEP_ROUTES = {
     'POST /api/chats/mark-read',
     'POST /api/chats/state',
     'POST /api/contacts/alias',
+    'POST /api/groups/members/refresh',
     'POST /api/history/backfill',
     'POST /api/media/download',
     'POST /api/daemon/restart',

@@ -173,17 +173,36 @@ export function createMessageActionsRouter(processManager: WacliProcessManager):
   });
 
   // POST /api/messages/delete — for everyone (your own message, a revoke) or
-  // for you (any message, on every device of this account).
+  // for you (any message, on every device of this account). `asAdmin` revokes
+  // another member's group message (wacli 0.30+): wacli takes the sender from
+  // the stored message, and WhatsApp refuses it unless the account is an admin.
   router.post('/messages/delete', requireMutationPermission, async (req, res, next) => {
     try {
-      const { chat, id, forEveryone, confirm } = req.body as Record<string, unknown>;
+      const { chat, id, forEveryone, asAdmin, confirm } = req.body as Record<string, unknown>;
       if (confirm !== true) return badRequest(res, 'Explicit "confirm: true" parameter required in request body.');
       if (!exact(chat) || !exact(id)) return badRequest(res, 'Fields "chat" (JID) and "id" are required.');
       if (typeof forEveryone !== 'boolean') {
         return badRequest(res, 'Field "forEveryone" must be true (unsend) or false (delete for me).');
       }
+      if (asAdmin !== undefined && typeof asAdmin !== 'boolean') {
+        return badRequest(res, 'Field "asAdmin" must be a boolean.');
+      }
+      if (asAdmin === true) {
+        if (!forEveryone || !chat.endsWith('@g.us')) {
+          return badRequest(res, 'An admin delete is for everyone, in a group.');
+        }
+        // An older wacli sends the revoke as if the message were yours, which
+        // WhatsApp ignores while wacli reports success.
+        if (!(await wacliSupports('adminDelete'))) {
+          return notSupported(res, "Deleting another member's message needs wacli 0.30 or later.");
+        }
+      }
 
-      logger.info('send', forEveryone ? 'Deleting message for everyone' : 'Deleting message for me', { chat, id });
+      logger.info('send', forEveryone ? 'Deleting message for everyone' : 'Deleting message for me', {
+        chat,
+        id,
+        asAdmin: asAdmin === true || undefined,
+      });
       const args = forEveryone
         ? ['messages', 'revoke', '--chat', chat, '--id', id]
         : ['messages', 'delete', '--chat', chat, '--id', id, '--for-me'];
@@ -192,7 +211,7 @@ export function createMessageActionsRouter(processManager: WacliProcessManager):
         ? {
             to: chat,
             chatName: label(req.body?.chatName),
-            message: `Deleted for everyone: ${label(req.body?.preview) ?? '(message)'}`,
+            message: `Deleted for everyone${asAdmin === true ? ' (as admin)' : ''}: ${label(req.body?.preview) ?? '(message)'}`,
             messageId: id,
           }
         : null;

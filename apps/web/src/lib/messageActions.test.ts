@@ -6,6 +6,7 @@ import {
   canPin,
   canRecaptionForward,
   canShowReceipts,
+  canAdminDelete,
   canUnsend,
   editMinutesLeft,
 } from './messageActions.ts';
@@ -81,6 +82,28 @@ describe('canUnsend', () => {
   it('allows media, but not someone else’s message', () => {
     expect(canUnsend(msg({ mediaType: 'image', text: '' }), NOW)).toBe(true);
     expect(canUnsend(msg({ fromMe: false }), NOW)).toBe(false);
+  });
+});
+
+describe('canAdminDelete', () => {
+  const GROUP = '120363000000000001@g.us';
+  const theirs = (overrides: Partial<UnifiedMessage> = {}) => msg({ fromMe: false, chatJid: GROUP, ...overrides });
+
+  it('allows an admin or the owner to delete another member’s recent group message', () => {
+    expect(canAdminDelete(theirs(), GROUP, 'admin', NOW)).toBe(true);
+    expect(canAdminDelete(theirs(), GROUP, 'superadmin', NOW)).toBe(true);
+  });
+
+  it('refuses a plain member, an unknown role, or a direct chat', () => {
+    expect(canAdminDelete(theirs(), GROUP, 'member', NOW)).toBe(false);
+    expect(canAdminDelete(theirs(), GROUP, null, NOW)).toBe(false);
+    expect(canAdminDelete(theirs(), '15550100001@s.whatsapp.net', 'admin', NOW)).toBe(false);
+  });
+
+  it('leaves your own message to the plain unsend, and keeps the same window', () => {
+    expect(canAdminDelete(theirs({ fromMe: true }), GROUP, 'admin', NOW)).toBe(false);
+    expect(canAdminDelete(theirs({ ts: minutesAgo(61 * 60) }), GROUP, 'admin', NOW)).toBe(false);
+    expect(canAdminDelete(theirs({ revoked: true }), GROUP, 'admin', NOW)).toBe(false);
   });
 });
 

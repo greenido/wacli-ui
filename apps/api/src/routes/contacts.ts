@@ -5,6 +5,7 @@ import { normalizeContact, normalizeGroup } from '../wacli/normalize.js';
 import { tagStore, normalizeTag } from '../wacli/tags.js';
 import { wacliSupports } from '../wacli/capabilities.js';
 import { fetchWhatsAppLists } from '../wacli/whatsapp-lists.js';
+import { fetchGroupMembers } from '../wacli/group-members.js';
 import { logger } from '../logger.js';
 import type { WacliProcessManager } from '../wacli/process-manager.js';
 import type { RawContact, RawGroup } from '../types.js';
@@ -28,6 +29,9 @@ function requireMutationPermission(req: Request, res: Response, next: NextFuncti
 
   next();
 }
+
+/** A group JID: digits, or the older `creator-timestamp` form. */
+const GROUP_JID = /^\d+(?:-\d+)?@g\.us$/;
 
 export function createContactsRouter(processManager: WacliProcessManager): Router {
   const router = Router();
@@ -86,6 +90,62 @@ export function createContactsRouter(processManager: WacliProcessManager): Route
       const groups = (Array.isArray(raw) ? raw : []).map(normalizeGroup);
 
       res.json({ success: true, data: groups, error: null });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // GET /api/groups/members?jid= - a group's saved roster, with names and the
+  // operator's own role (what decides whether they may delete for everyone).
+  router.get('/groups/members', async (req, res, next) => {
+    try {
+      const jid = queryString(req, 'jid');
+      if (!jid || !GROUP_JID.test(jid)) {
+        res.status(400).json({ success: false, data: null, error: 'Query parameter "jid" must be a group JID (…@g.us).' });
+        return;
+      }
+      if (!(await wacliSupports('groupMembers'))) {
+        res.status(501).json({ success: false, data: null, error: 'Listing group members needs wacli 0.18 or later.' });
+        return;
+      }
+
+      res.json({ success: true, data: await fetchGroupMembers(jid), error: null });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // POST /api/groups/members/refresh - fetch the roster live (`groups info`)
+  // and answer with the saved result. It asks WhatsApp nothing it changes, but
+  // writes wacli's store, so safe read-only mode refuses it, as it does an alias.
+  router.post('/groups/members/refresh', async (req, res, next) => {
+    try {
+      if (modeManager.isReadOnly()) {
+        res.status(403).json({
+          success: false,
+          data: null,
+          error: 'Safe read-only mode is active. A live refresh writes the wacli store and is disabled.',
+        });
+        return;
+      }
+      const { jid } = req.body as { jid?: unknown };
+      if (typeof jid !== 'string' || !GROUP_JID.test(jid)) {
+        res.status(400).json({ success: false, data: null, error: 'Field "jid" must be a group JID (…@g.us).' });
+        return;
+      }
+      if (!(await wacliSupports('groupMembers'))) {
+        res.status(501).json({ success: false, data: null, error: 'Listing group members needs wacli 0.18 or later.' });
+        return;
+      }
+
+      logger.info('api', 'Refreshing group members', { jid });
+      // wacli 0.29+ hands `groups info` to a running sync; an older one is
+      // refused there, and the daemon is paused for it instead.
+      await processManager.runDelegated((lock) =>
+        execWacli(['groups', 'info', '--jid', jid], { allowMutation: true, timeoutMs: 30_000, ...lock })
+      );
+
+      res.json({ success: true, data: await fetchGroupMembers(jid), error: null });
     } catch (err) {
       next(err);
     }

@@ -8,11 +8,19 @@ import { useSafeMode } from '../../hooks/useSafeMode.ts';
 import { useHealth } from '../../hooks/useHealth.ts';
 import { useSleepMode } from '../../hooks/useSleepMode.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
+import { useGroupMembers } from '../../hooks/useGroupMembers.ts';
 import { wacliReadQueryOptions } from '../../lib/queryOptions.ts';
 import { isWacliReadyForReads } from '../../lib/wacliReady.ts';
 import { messagePreviewText } from '../../lib/messagePreview.ts';
 import { detectTextDirection } from '../../lib/textDirection.ts';
-import { canDeleteForMe, canEdit, canRecaptionForward, canUnsend, editMinutesLeft } from '../../lib/messageActions.ts';
+import {
+  canAdminDelete,
+  canDeleteForMe,
+  canEdit,
+  canRecaptionForward,
+  canUnsend,
+  editMinutesLeft,
+} from '../../lib/messageActions.ts';
 import { mentionLabel, mentionsKeptBy } from '../../lib/mentions.ts';
 import { CopyableError } from '../CopyableError/CopyableError.tsx';
 import type { PinDuration, RecipientReceipt, UnifiedChat, UnifiedMessage } from '../../types.ts';
@@ -156,8 +164,19 @@ const DeleteBody: React.FC<{ action: Action; readOnly: boolean; close: () => voi
   close,
 }) => {
   const settle = useSettle(close);
-  const [forEveryoneAllowed] = useState(() => canUnsend(action.msg));
+  const [openedAt] = useState(() => Date.now());
+  const ownUnsend = canUnsend(action.msg, openedAt);
   const forMeAllowed = canDeleteForMe(action.msg);
+
+  // Someone else's group message: an admin can delete it for everyone (wacli
+  // 0.30+). The roster says whether this account is one.
+  const { data: health } = useHealth();
+  const mayBeAdminDelete =
+    health?.wacliCapabilities?.adminDelete === true && !action.msg.fromMe && action.chatJid.endsWith('@g.us');
+  const { data: roster, isLoading: rosterLoading } = useGroupMembers(action.chatJid, mayBeAdminDelete);
+  const asAdmin = mayBeAdminDelete && canAdminDelete(action.msg, action.chatJid, roster?.selfRole, openedAt);
+  const forEveryoneAllowed = ownUnsend || asAdmin;
+  const sender = action.msg.senderName || 'the sender';
 
   const mutation = useMutation({
     mutationFn: (forEveryone: boolean) =>
@@ -165,6 +184,7 @@ const DeleteBody: React.FC<{ action: Action; readOnly: boolean; close: () => voi
         chat: action.chatJid,
         id: action.msg.msgId,
         forEveryone,
+        ...(forEveryone && asAdmin && { asAdmin: true }),
         chatName: action.chatName,
         preview: previewOf(action.msg),
         confirm: true,
@@ -177,12 +197,19 @@ const DeleteBody: React.FC<{ action: Action; readOnly: boolean; close: () => voi
       <div className="p-5 space-y-3">
         <Original msg={action.msg} label="Message" />
         <ul className="text-[11px] text-mc-textMuted space-y-1 list-disc pl-4">
-          {forEveryoneAllowed && (
+          {ownUnsend && (
             <li>
               <span className="text-mc-text">For everyone</span>: their phones show “This message was
               deleted” in its place.
             </li>
           )}
+          {asAdmin && (
+            <li>
+              <span className="text-mc-text">For everyone, as a group admin</span>: it goes from every
+              member’s phone, {sender}’s included, and WhatsApp shows that an admin deleted it.
+            </li>
+          )}
+          {mayBeAdminDelete && rosterLoading && <li>Checking whether you are an admin of this group…</li>}
           {action.msg.fromMe && !forEveryoneAllowed && (
             <li>It is too old to delete for everyone; WhatsApp allows about two and a half days.</li>
           )}
