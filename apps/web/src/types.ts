@@ -65,7 +65,8 @@ export interface UnifiedMessage {
   quotedText?: string | null;
   /**
    * UI only, never from the server: set on an empty "(message)" row in a bot
-   * chat to how many such rows it stands for. See `lib/botPlaceholders.ts`.
+   * chat to how many such rows it stands for. Rows that are only a bot's status
+   * signals are hidden instead. See `lib/botPlaceholders.ts`.
    */
   placeholderRun?: number;
   /**
