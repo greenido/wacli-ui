@@ -1,4 +1,4 @@
-import type { UnifiedMessage } from '../types.ts';
+import type { GroupRole, UnifiedMessage } from '../types.ts';
 
 /**
  * What can be done to a message that already exists: change it, or (wacli
@@ -49,6 +49,25 @@ export function editMinutesLeft(msg: UnifiedMessage, nowMs: number = Date.now())
 
 export function canUnsend(msg: UnifiedMessage, nowMs: number = Date.now()): boolean {
   return isActionable(msg) && msg.fromMe && ageMs(msg, nowMs) < UNSEND_WINDOW_MS;
+}
+
+/**
+ * Another member's group message, which a group admin can delete for everyone
+ * (wacli 0.30+). WhatsApp has the same window for it as for your own.
+ */
+export function canAdminDelete(
+  msg: UnifiedMessage,
+  chatJid: string,
+  selfRole: GroupRole | null | undefined,
+  nowMs: number = Date.now()
+): boolean {
+  return (
+    isActionable(msg) &&
+    !msg.fromMe &&
+    chatJid.endsWith('@g.us') &&
+    (selfRole === 'admin' || selfRole === 'superadmin') &&
+    ageMs(msg, nowMs) < UNSEND_WINDOW_MS
+  );
 }
 
 export function canDeleteForMe(msg: UnifiedMessage): boolean {

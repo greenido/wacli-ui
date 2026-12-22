@@ -17,9 +17,21 @@ const getGroups = vi.hoisted(() => vi.fn());
 const getTags = vi.hoisted(() => vi.fn());
 const setContactAlias = vi.hoisted(() => vi.fn());
 const setChatTag = vi.hoisted(() => vi.fn());
+const getGroupMembers = vi.hoisted(() => vi.fn());
+const refreshGroupMembers = vi.hoisted(() => vi.fn());
 
 vi.mock('../../api/client.ts', () => ({
-  api: { getHealth, getSleep, getContact, getGroups, getTags, setContactAlias, setChatTag },
+  api: {
+    getHealth,
+    getSleep,
+    getContact,
+    getGroups,
+    getTags,
+    setContactAlias,
+    setChatTag,
+    getGroupMembers,
+    refreshGroupMembers,
+  },
   ApiClientError: class extends Error {},
 }));
 
@@ -175,11 +187,84 @@ describe('ChatInfoModal', () => {
     expect(await screen.findByRole('button', { name: /Remove tag "ops"/i })).toBeInTheDocument();
   });
 
-  it('says why group members are not listed rather than implying there are none', async () => {
-    useAppStore.setState({ selectedChat: GROUP });
-    renderModal();
+  describe('group members', () => {
+    const roster = {
+      groupJid: GROUP.jid,
+      selfRole: 'admin',
+      snapshotAt: '2026-12-20T10:00:00Z',
+      members: [
+        { jid: '100000000000000@lid', phoneJid: '15550100000@s.whatsapp.net', name: 'Me', role: 'admin', label: null, isSelf: true },
+        { jid: 'boss@s.whatsapp.net', phoneJid: 'boss@s.whatsapp.net', name: 'Grace Hopper', role: 'superadmin', label: 'Organizer', isSelf: false },
+        { jid: '100000000000009@lid', phoneJid: '15550100009@s.whatsapp.net', name: null, role: 'member', label: null, isSelf: false },
+      ],
+    };
 
-    expect(await screen.findByText(/participants are not shown here/i)).toBeInTheDocument();
+    beforeEach(() => {
+      getHealth.mockResolvedValue({
+        wacliInstalled: true,
+        wacliWorking: true,
+        readOnly: false,
+        processState: 'running',
+        statusSummary: 'ok',
+        wacliCapabilities: { groupMembers: true },
+      });
+      getGroupMembers.mockResolvedValue(roster);
+      useAppStore.setState({ selectedChat: GROUP });
+    });
+
+    it('lists members with their roles and labels, and says the operator is an admin', async () => {
+      renderModal();
+
+      const list = await screen.findByRole('list', { name: 'Group members' });
+      expect(list).toHaveTextContent('Me(you)ADMIN');
+      expect(list).toHaveTextContent('Grace HopperOrganizerOWNER');
+      // No name: the number stands in.
+      expect(list).toHaveTextContent('+15550100009');
+      expect(screen.getByText(/You are an admin/)).toBeInTheDocument();
+      expect(getGroupMembers).toHaveBeenCalledWith({ jid: GROUP.jid });
+    });
+
+    it('refreshes the roster live', async () => {
+      const user = userEvent.setup();
+      refreshGroupMembers.mockResolvedValue({ ...roster, selfRole: 'member', members: [{ ...roster.members[0], role: 'member' }] });
+      renderModal();
+      await screen.findByRole('list', { name: 'Group members' });
+
+      await user.click(screen.getByRole('button', { name: /REFRESH/ }));
+
+      expect(refreshGroupMembers).toHaveBeenCalledWith({ jid: GROUP.jid });
+      expect(await screen.findByText(/You are a member\./)).toBeInTheDocument();
+    });
+
+    it('says so when wacli has no roster saved, rather than showing an empty list', async () => {
+      getGroupMembers.mockResolvedValue({ ...roster, members: [], selfRole: null });
+      renderModal();
+
+      expect(await screen.findByText(/no saved member list/i)).toBeInTheDocument();
+    });
+
+    it('disables the live refresh in safe read-only mode', async () => {
+      getHealth.mockResolvedValue({
+        wacliInstalled: true,
+        wacliWorking: true,
+        readOnly: true,
+        processState: 'running',
+        statusSummary: 'ok',
+        wacliCapabilities: { groupMembers: true },
+      });
+      renderModal();
+      await screen.findByRole('list', { name: 'Group members' });
+
+      expect(screen.getByRole('button', { name: /REFRESH/ })).toBeDisabled();
+    });
+
+    it('asks nothing of a wacli without a roster', async () => {
+      getHealth.mockResolvedValue({ wacliInstalled: true, wacliWorking: true, readOnly: false, wacliCapabilities: {} });
+      renderModal();
+
+      expect(await screen.findByText(/needs wacli 0.18/i)).toBeInTheDocument();
+      expect(getGroupMembers).not.toHaveBeenCalled();
+    });
   });
 
   it('reports a failed alias save', async () => {

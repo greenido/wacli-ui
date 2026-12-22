@@ -38,6 +38,10 @@ const SINCE = {
   pinMessage: [0, 29, 0],
   /** `messages forward --caption`, which replaces a forwarded media caption. */
   forwardCaption: [0, 29, 0],
+  /** `groups participants list`, the saved roster of a group with each member's role. */
+  groupMembers: [0, 18, 0],
+  /** `messages revoke` of another member's message, as a group admin. */
+  adminDelete: [0, 30, 0],
 } as const satisfies Record<WacliCapability, readonly [number, number, number]>;
 
 // The names live in types.ts, which the web app mirrors; `satisfies` above

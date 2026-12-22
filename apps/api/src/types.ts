@@ -245,7 +245,36 @@ export type WacliCapability =
   | 'whatsappLists'
   | 'receiptDetails'
   | 'pinMessage'
-  | 'forwardCaption';
+  | 'forwardCaption'
+  | 'groupMembers'
+  | 'adminDelete';
+
+/** A member's standing in a group, as wacli's roster records it. */
+export type GroupRole = 'superadmin' | 'admin' | 'member';
+
+/** One member of a group, from wacli's saved roster (0.18+). */
+export interface GroupMember {
+  /** As the roster lists them: a phone JID or a LID. */
+  jid: string;
+  /** Their phone JID when known, so a LID member can still show a number. */
+  phoneJid: string | null;
+  name: string | null;
+  role: GroupRole;
+  /** The member label they set in this group (WhatsApp's per-group tag), if wacli saw one. */
+  label: string | null;
+  /** This is the linked account itself. */
+  isSelf: boolean;
+}
+
+export interface GroupMembers {
+  groupJid: string;
+  /** Self first, then admins, then everyone else by name. */
+  members: GroupMember[];
+  /** The linked account's role, or null when the roster does not list it. */
+  selfRole: GroupRole | null;
+  /** When wacli last saved this roster, ISO 8601. */
+  snapshotAt: string | null;
+}
 
 export interface ScheduledMessage {
   id: string;

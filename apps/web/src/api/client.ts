@@ -1,4 +1,5 @@
 import type {
+  GroupMembers,
   ChatCoverage,
   ConversationExport,
   UnifiedChat,
@@ -211,6 +212,17 @@ export const api = {
   getGroups: (params: { query?: string } = {}) =>
     request<UnifiedGroup[]>('/api/groups', {}, params),
 
+  /** A group's saved roster (wacli 0.18+) and the account's own role in it. */
+  getGroupMembers: (params: { jid: string }) => request<GroupMembers>('/api/groups/members', {}, params),
+
+  /** Fetches the roster live from WhatsApp, saves it, and answers with it. Refused in read-only mode. */
+  refreshGroupMembers: (data: { jid: string }) =>
+    request<GroupMembers>('/api/groups/members/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }),
+
   /**
    * wacli's own local alias for a contact. Written to the wacli store, so safe
    * read-only mode refuses it. An empty alias clears it.
@@ -405,6 +417,8 @@ export const api = {
     chat: string;
     id: string;
     forEveryone: boolean;
+    /** Another member's group message, deleted for everyone as an admin (wacli 0.30+). */
+    asAdmin?: boolean;
     chatName?: string;
     preview?: string;
     confirm: true;

@@ -45,6 +45,8 @@ function health(wacliUpdate: MissionControlStatus['wacliUpdate']): MissionContro
       receiptDetails: false,
       pinMessage: false,
       forwardCaption: false,
+      groupMembers: true,
+      adminDelete: false,
     },
   };
 }
