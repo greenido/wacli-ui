@@ -38,8 +38,22 @@ export function createHealthRouter(
 
     doctorInFlight = (async () => {
       try {
+        // Paused, the lock belongs to the command of ours sync was paused for,
+        // under a PID nothing here knows. Taken for another wacli, it put up the
+        // external-lock banner and held reads back over an ordinary delete.
+        // Checked on both sides of the probe, and never cached: the PID would
+        // outlive the command by the cache's TTL.
+        const pausedBefore = processManager.getState() === 'paused';
         const rawDoctor = await execWacli<Record<string, unknown>>(['doctor']);
         const normalized = normalizeDoctor(rawDoctor);
+        if (pausedBefore || processManager.getState() === 'paused') {
+          return {
+            ...normalized,
+            lockOwnerPid: null,
+            connectionState:
+              normalized.connectionState === 'locked_by_other_process' ? 'paused' : normalized.connectionState,
+          };
+        }
         doctorCache = { at: Date.now(), doctor: normalized };
         return normalized;
       } finally {
@@ -167,7 +181,10 @@ export function createHealthRouter(
                 'The sync daemon says it is connected, but its WhatsApp connection is not answering. New messages may not arrive until it is restarted.';
             } else {
               statusSummary = 'ok';
-              statusMessage = 'wacli is installed and working normally.';
+              statusMessage =
+                processState === 'paused'
+                  ? 'Sync is paused for a moment while wacli runs a command. It reconnects by itself.'
+                  : 'wacli is installed and working normally.';
             }
           }
         }

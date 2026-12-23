@@ -24,12 +24,14 @@ export interface ProcessManagerOptions {
    * How long to wait after an exclusive command before bringing the sync
    * daemon back. The daemon needs roughly 600ms to reach "connected", so
    * respawning the instant a command finishes means a command arriving just
-   * afterwards kills a daemon that never got to connect.
+   * afterwards kills a daemon that never got to connect. Kept short, because
+   * sync is offline for all of it; commands already queued hold the respawn
+   * back by themselves (`exclusiveWaiters`).
    */
   respawnDebounceMs?: number;
 }
 
-export const DEFAULT_RESPAWN_DEBOUNCE_MS = 750;
+export const DEFAULT_RESPAWN_DEBOUNCE_MS = 250;
 
 /**
  * What this wacli's `sync --help` prints, to learn which optional flags it
@@ -702,7 +704,10 @@ export class WacliProcessManager {
         return await handedOver;
       } catch (err) {
         if (!(err instanceof StoreLockedError)) throw err;
-        logger.info('process', 'Sync daemon did not take the command; pausing it instead', { err });
+        // The message only: this is routine, and a stack trace read as a crash.
+        logger.info('process', 'Sync daemon did not take the command; pausing it instead', {
+          reason: err.message,
+        });
       } finally {
         this.delegated.delete(handedOver);
       }

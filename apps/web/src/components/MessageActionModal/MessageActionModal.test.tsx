@@ -178,6 +178,18 @@ describe('MessageActionModal', () => {
       );
     });
 
+    it('says sync pauses while a for-me delete runs, and only then', async () => {
+      const user = userEvent.setup();
+      deleteMessage.mockReturnValue(new Promise(() => {}));
+      open('delete');
+      await live();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'DELETE FOR ME' }));
+
+      expect(await screen.findByRole('status')).toHaveTextContent(/sync pauses for a few seconds/i);
+    });
+
     it('offers only for-me on someone else’s message', async () => {
       const user = userEvent.setup();
       open('delete', msg({ fromMe: false }));

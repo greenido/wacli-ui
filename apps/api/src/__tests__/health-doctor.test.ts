@@ -119,6 +119,45 @@ describe('Health doctor probe', () => {
     expect(res.body.data.statusSummary).toBe('sync_starting');
   });
 
+  describe('while sync is paused for a command of our own', () => {
+    // Our command holds the lock then, under a PID no daemon of ours ever had.
+    const heldByOurCommand = { ...lockedDoctor, lock_owner_pid: 5151 };
+
+    function pausedManager() {
+      const pm = new WacliProcessManager({ apiPort: 3002 });
+      vi.spyOn(pm, 'getPid').mockReturnValue(null);
+      const state = vi.spyOn(pm, 'getState').mockReturnValue('paused');
+      return { pm, state };
+    }
+
+    it('does not blame another wacli for the lock', async () => {
+      execSpy.mockResolvedValue(heldByOurCommand);
+      const { pm } = pausedManager();
+
+      const res = await request(createApp(pm)).get('/api/health');
+
+      expect(res.body.data.statusSummary).toBe('ok');
+      expect(res.body.data.wacliWorking).toBe(true);
+      expect(res.body.data.statusMessage).toMatch(/paused/i);
+      expect(res.body.data.storeLockHolderPid).toBeNull();
+    });
+
+    it('does not carry that lock over to the polls after sync is back', async () => {
+      execSpy.mockResolvedValueOnce(heldByOurCommand);
+      const { pm, state } = pausedManager();
+      const app = createApp(pm);
+      await request(app).get('/api/health');
+
+      state.mockReturnValue('running');
+      vi.spyOn(pm, 'getPid').mockReturnValue(4242);
+      vi.spyOn(pm, 'hasSpawnedPid').mockImplementation((pid) => pid === 4242);
+      execSpy.mockResolvedValue({ ...lockedDoctor, lock_owner_pid: 4242 });
+      const res = await request(app).get('/api/health');
+
+      expect(res.body.data.statusSummary).toBe('ok');
+    });
+  });
+
   it('says when the daemon is off on purpose, so the console still reads', async () => {
     const before = process.env.WACLI_DISABLE_SYNC;
     process.env.WACLI_DISABLE_SYNC = '1';
