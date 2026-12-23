@@ -172,7 +172,7 @@ export function createChatsRouter(processManager: WacliProcessManager): Router {
       const muted = req.query.muted;
       const unread = req.query.unread;
 
-      if (query) args.push('--query', query);
+      if (query?.trim()) args.push('--query', query);
       if (limit) args.push('--limit', String(limit));
       if (archived === 'true') args.push('--archived');
       else if (archived === 'false') args.push('--no-archived');

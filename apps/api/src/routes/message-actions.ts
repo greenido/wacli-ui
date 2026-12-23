@@ -13,10 +13,10 @@ import { logger } from '../logger.js';
  * device on this account), so each is refused in safe mode and needs the same
  * explicit `confirm: true` a send does.
  *
- * wacli hands an edit and a pin (0.29+) to the running daemon. Revoke,
- * delete-for-me and forward it does not (as of 0.29), so those take the daemon down for the length of the
- * command: `runDelegated` tries the hand-off once, and wacli's lock refusal is
- * what sends it the exclusive way.
+ * wacli hands an edit, a pin (0.29+), and a revoke or delete-for-me (0.30+) to
+ * the running daemon. Forward it does not (as of 0.30), so that takes the daemon
+ * down for the length of the command: `runDelegated` tries the hand-off once,
+ * and wacli's lock refusal is what sends it the exclusive way.
  */
 
 /**
@@ -238,7 +238,7 @@ export function createMessageActionsRouter(processManager: WacliProcessManager):
       if (caption !== undefined && !(await wacliSupports('forwardCaption'))) {
         return notSupported(res, 'Changing the caption of a forward needs wacli 0.29 or later.');
       }
-      const captionArgs = typeof caption === 'string' ? ['--caption', caption] : [];
+      const captionArgs = typeof caption === 'string' ? ['--caption', caption.trim() ? caption : ''] : [];
 
       logger.info('send', 'Forwarding message', { chat, id, to, newCaption: captionArgs.length > 0 || undefined });
       const args = ['messages', 'forward', '--chat', chat, '--id', id, '--to', to, ...captionArgs];

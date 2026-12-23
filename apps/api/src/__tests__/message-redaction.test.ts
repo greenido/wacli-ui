@@ -83,6 +83,12 @@ describe('Message text stays out of logs and errors', () => {
     );
     expect(redactCommand(sendFile)).toContain('<redacted>');
     expect(redactCommand(sendFile)).not.toContain(CAPTION);
+    // Joined to its flag, it is still the text.
+    expect(redactCommand([`--message=${BODY}`, `--caption=${CAPTION}`, '--to=a'])).toEqual([
+      '--message=<redacted>',
+      '--caption=<redacted>',
+      '--to=a',
+    ]);
     // A flag name is not a value.
     expect(redactCommand(['send', 'text', '--message'])).toEqual(['send', 'text', '--message']);
   });
@@ -108,7 +114,8 @@ describe('Message text stays out of logs and errors', () => {
     // Still says which command failed.
     expect(err).toBeInstanceOf(WacliCommandError);
     expect(err.message).toContain('Command failed:');
-    expect(err.message).toContain('send text --to a@s.whatsapp.net --message <redacted>');
+    // wacli gets the text joined to its flag, so that is the argv Node quotes.
+    expect(err.message).toContain('send text --to a@s.whatsapp.net --message=<redacted>');
     expectNoText(`${err.message}\n${err.stack}\n${(err as WacliCommandError).command}`, BODY);
     expectNoText(everythingLogged(), BODY);
   });
