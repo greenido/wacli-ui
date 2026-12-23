@@ -1,9 +1,11 @@
 import type {
   ChatCoverage,
+  MessageLocation,
   RawChat,
   RawChatCoverage,
   RawContact,
   RawGroup,
+  RawLocation,
   RawMessage,
   RawWebhookMessage,
   RecipientReceipt,
@@ -39,6 +41,10 @@ export function messagePreviewText(msg: UnifiedMessage): string {
       return 'Sticker';
     case 'document':
       return `\u{1F4C4} ${msg.filename || caption || 'Document'}`;
+    case 'location':
+      return `\u{1F4CD} ${msg.location?.name || caption || 'Location'}`;
+    case 'live_location':
+      return `\u{1F4CD} ${msg.location?.name || caption || 'Live location'}`;
     default:
       break;
   }
@@ -219,6 +225,22 @@ function hdParentFrom(parent: unknown): { hdParentMsgId: string } | undefined {
   return typeof parent === 'string' && parent.trim() ? { hdParentMsgId: parent.trim() } : undefined;
 }
 
+/** A shared location, unless its coordinates are not a place on Earth. */
+function locationFrom(raw: RawLocation | null | undefined): { location: MessageLocation } | undefined {
+  const { Latitude: latitude, Longitude: longitude } = raw ?? {};
+  if (typeof latitude !== 'number' || typeof longitude !== 'number') return undefined;
+  if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) return undefined;
+  return {
+    location: {
+      latitude,
+      longitude,
+      name: (raw?.Name ?? '').trim(),
+      address: (raw?.Address ?? '').trim(),
+      isLive: Boolean(raw?.IsLive),
+    },
+  };
+}
+
 /** Each recipient's receipt, as `messages show` reports them (wacli 0.29+). */
 function receiptsFrom(raw: RawMessage['Receipts']): { receipts: RecipientReceipt[] } | undefined {
   if (!Array.isArray(raw)) return undefined;
@@ -278,12 +300,16 @@ export function normalizeMessage(raw: RawMessage): UnifiedMessage {
         mentionedJids: raw.mentioned_jids.filter((jid): jid is string => typeof jid === 'string'),
       }),
     ...hdParentFrom(raw.ParentMsgID),
+    ...locationFrom(raw.Location),
     ...(raw.FromMe && receiptsFrom(raw.Receipts)),
   };
 }
 
 export function normalizeWebhookMessage(raw: RawWebhookMessage): UnifiedMessage {
   const text = raw.Text ?? '';
+  const location = locationFrom(raw.Location);
+  // A live event carries no media type of its own for a location.
+  const locationType = location && (location.location.isLive ? 'live_location' : 'location');
   return {
     chatJid: raw.Chat,
     chatName: raw.ChatName ?? '',
@@ -297,7 +323,7 @@ export function normalizeWebhookMessage(raw: RawWebhookMessage): UnifiedMessage 
     isForwarded: false,
     reactionToId: null,
     reactionEmoji: null,
-    mediaType: raw.MediaType ?? null,
+    mediaType: raw.MediaType ?? locationType ?? null,
     mediaCaption: raw.MediaCaption ?? null,
     filename: raw.Filename ?? null,
     mimeType: null,
@@ -307,6 +333,7 @@ export function normalizeWebhookMessage(raw: RawWebhookMessage): UnifiedMessage 
     edited: false,
     revoked: false,
     ...hdParentFrom(raw.ParentMsgID),
+    ...location,
   };
 }
 
