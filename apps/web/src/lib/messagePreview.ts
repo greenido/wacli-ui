@@ -26,6 +26,10 @@ export function messagePreviewText(msg: UnifiedMessage): string {
       return 'Sticker';
     case 'document':
       return `\u{1F4C4} ${msg.filename || caption || 'Document'}`;
+    case 'location':
+      return `\u{1F4CD} ${msg.location?.name || caption || 'Location'}`;
+    case 'live_location':
+      return `\u{1F4CD} ${msg.location?.name || caption || 'Live location'}`;
     default:
       break;
   }

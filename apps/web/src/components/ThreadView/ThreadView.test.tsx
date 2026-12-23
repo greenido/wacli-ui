@@ -1476,6 +1476,26 @@ describe('ThreadView message changes', () => {
     expect(screen.queryByTitle('Delete')).not.toBeInTheDocument();
   });
 
+  it('shows a location as a place, not as a file or "Sent location"', async () => {
+    const pin = {
+      ...message(1),
+      text: '',
+      displayText: 'Sent location',
+      mediaType: 'location',
+      location: { latitude: 51.5007, longitude: -0.1246, name: 'Example Tower', address: '', isLive: false },
+    };
+    const deleted = { ...message(2), text: '', displayText: '', mediaType: 'location', revoked: true };
+    getMessages.mockResolvedValue({ messages: [deleted, pin], hasMore: false });
+    renderThread();
+
+    expect(await screen.findByRole('link', { name: 'Open Example Tower in Google Maps' })).toBeInTheDocument();
+    expect(screen.queryByText('Sent location')).not.toBeInTheDocument();
+    expect(screen.queryByText('GET')).not.toBeInTheDocument();
+    // The deleted one says so, with no card of its own.
+    expect(screen.getByText('This message was deleted.')).toBeInTheDocument();
+    expect(screen.queryByText(/on your phone to see where/)).not.toBeInTheDocument();
+  });
+
   it('offers pin and message info only on a wacli that has them (0.29+)', async () => {
     const mine = { ...message(2), msgId: 'MSG-MINE', fromMe: true, text: 'mine', displayText: 'mine', deliveryStatus: 'read' as const };
     getMessages.mockResolvedValue({ messages: [mine, message(1)], hasMore: false });

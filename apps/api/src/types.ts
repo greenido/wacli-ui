@@ -14,6 +14,15 @@ export interface UnifiedChat {
   unreadCount: number;
 }
 
+/** A shared location. For a live one, the last position wacli stored. */
+export interface MessageLocation {
+  latitude: number;
+  longitude: number;
+  name: string;
+  address: string;
+  isLive: boolean;
+}
+
 export interface UnifiedMessage {
   chatJid: string;
   chatName: string;
@@ -68,6 +77,8 @@ export interface UnifiedMessage {
    * copy to the first once both are stored. Absent for older history.
    */
   hdParentMsgId?: string;
+  /** Where a shared location points (wacli 0.30.2+); absent once it is deleted. */
+  location?: MessageLocation;
   /**
    * Each recipient's report on an outgoing message (wacli 0.29+). Filled only
    * when one message is read on its own, never in a thread page.
@@ -361,6 +372,14 @@ export interface RawChatCoverage {
   status?: string;
 }
 
+export interface RawLocation {
+  Latitude?: number;
+  Longitude?: number;
+  Name?: string;
+  Address?: string;
+  IsLive?: boolean;
+}
+
 export interface RawMessage {
   ChatJID?: string;
   ChatName?: string;
@@ -398,6 +417,8 @@ export interface RawMessage {
   ParentMsgID?: string;
   /** wacli 0.29+: `HD_IMAGE_DUAL_UPLOAD` or `HD_VIDEO_DUAL_UPLOAD`. */
   AssociationType?: string;
+  /** wacli 0.30.2+: where a shared location points. */
+  Location?: RawLocation | null;
   /** wacli 0.29+, `messages show` only: each recipient's report on a message you sent. */
   Receipts?: { RecipientJID?: string; RecipientName?: string; Status?: string; Timestamp?: string }[] | null;
 }
@@ -417,6 +438,8 @@ export interface RawWebhookMessage {
   Filename?: string;
   /** wacli 0.29+: on an HD upload, the ID of its standard-quality copy. */
   ParentMsgID?: string;
+  /** Where a shared location points. */
+  Location?: RawLocation | null;
 }
 
 export interface RawWebhookReceipt {

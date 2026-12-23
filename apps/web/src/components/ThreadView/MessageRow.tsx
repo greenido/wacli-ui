@@ -2,7 +2,9 @@ import React, { useCallback, useState } from 'react';
 import { Reply, Smile, Check, CheckCheck, Clock, Copy, Star, Bookmark, Forward, Pencil, Pin, Trash2, History } from 'lucide-react';
 import { detectTextDirection } from '../../lib/textDirection.ts';
 import { fullTimestamp } from '../../lib/messageDates.ts';
+import { LocationCard } from './LocationCard.tsx';
 import { MediaViewer } from './MediaViewer.tsx';
+import { isLocationMessage } from '../../lib/location.ts';
 import { EmojiReactionDrawer } from './EmojiReactionDrawer.tsx';
 import { ReactionSummary } from './ReactionSummary.tsx';
 import { QuoteChip } from './QuoteChip.tsx';
@@ -150,7 +152,8 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
         )}
 
         {/* Media Content (Image/Audio/Video/Document) */}
-        {msg.mediaType && (
+        {isLocationMessage(msg) && !msg.revoked && <LocationCard msg={msg} />}
+        {msg.mediaType && !isLocationMessage(msg) && (
           // The message's own chat, not the selected one. While a
           // chat switch is in flight `keepPreviousData` keeps the
           // previous thread on screen, and pairing those messages
@@ -165,7 +168,8 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
             English freely, and it is the body that decides which edge it
             hangs from and where its punctuation lands. A revoked message
             shows our own English notice, so it stays left-to-right. */}
-        {(msg.displayText || msg.text) && (
+        {/* A location's text is wacli's stand-in ("Sent location"); the card says it better. */}
+        {(msg.revoked || msg.text || (msg.displayText && !isLocationMessage(msg))) && (
           <div
             dir={msg.revoked ? 'ltr' : detectTextDirection(msg.displayText || msg.text)}
             className="whitespace-pre-wrap break-words leading-relaxed select-text cursor-text text-start"

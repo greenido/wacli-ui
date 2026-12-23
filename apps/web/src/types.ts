@@ -22,6 +22,15 @@ export interface ChangesAnswer {
   reset: boolean;
 }
 
+/** A shared location. For a live one, the last position wacli stored. */
+export interface MessageLocation {
+  latitude: number;
+  longitude: number;
+  name: string;
+  address: string;
+  isLive: boolean;
+}
+
 export interface UnifiedMessage {
   chatJid: string;
   chatName: string;
@@ -82,6 +91,8 @@ export interface UnifiedMessage {
    * copy to the first once both are stored. Absent for older history.
    */
   hdParentMsgId?: string;
+  /** Where a shared location points (wacli 0.30.2+); absent once it is deleted. */
+  location?: MessageLocation;
   /**
    * Each recipient's report on an outgoing message (wacli 0.29+). Filled only
    * when one message is read on its own, never in a thread page.
