@@ -410,6 +410,23 @@ describe('Message changes', () => {
     expect(activityStore.list({ limit: 1 }).total).toBe(before);
   });
 
+  it('deletes for me without a post-send wait even with the daemon paused', async () => {
+    // wacli never hands this one over, so every one of them takes sync down.
+    execWacliMock
+      .mockRejectedValueOnce(new StoreLockedError('store is locked (another wacli is running?)', null))
+      .mockResolvedValueOnce({ deleted_for_me: true });
+
+    const res = await request(app)
+      .post('/api/messages/delete')
+      .send({ chat, id: 'STUBMSG0001', forEveryone: false, confirm: true });
+
+    expect(res.status).toBe(200);
+    expect(execWacliMock).toHaveBeenCalledTimes(2);
+    expect(execWacliMock.mock.calls[1][0]).toEqual([
+      'messages', 'delete', '--chat', chat, '--id', 'STUBMSG0001', '--for-me', '--post-send-wait', '0s',
+    ]);
+  });
+
   it('forwards to another chat, and logs the new message id', async () => {
     execWacliMock.mockResolvedValue({ forwarded: true, id: 'STUBMSG0010' });
 

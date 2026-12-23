@@ -129,8 +129,11 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
                   off (--no-sync)
                 </span>
               ) : (
-                <span className={`font-semibold uppercase ${getStatusColor().split(' ')[1]}`}>
-                  {processState}
+                <span
+                  className={`font-semibold uppercase ${getStatusColor().split(' ')[1]}`}
+                  title={processState === 'paused' ? (health?.statusMessage ?? undefined) : undefined}
+                >
+                  {processState === 'paused' ? 'paused briefly' : processState}
                 </span>
               )}
               <button

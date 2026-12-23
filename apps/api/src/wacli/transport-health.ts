@@ -1,5 +1,6 @@
 import { execWacli } from './commands.js';
 import { wacliSupports } from './capabilities.js';
+import { sleep } from './store-lock.js';
 import { logger } from '../logger.js';
 import type { SyncTransportHealth } from '../types.js';
 
@@ -22,6 +23,9 @@ export const TRANSPORT_PROBE_TTL_MS = 30_000;
  * a probe at 5s, and one slow round trip on a busy network is not an outage.
  */
 export const TRANSPORT_FAILURES_TO_REPORT = 2;
+
+/** How long to let a daemon that has just connected open its socket. */
+const SOCKET_GRACE_MS = 300;
 
 interface RawSyncHealth {
   connection_generation?: number;
@@ -70,12 +74,27 @@ export class TransportHealthProbe {
     this.failuresInARow = 0;
   }
 
+  /**
+   * The daemon says it is connected a moment before it opens the socket this
+   * asks over, and that very event is what makes every tab poll. One more try
+   * covers the gap; a socket still missing after it is a real failure.
+   */
+  private async askDaemon(): Promise<RawSyncHealth> {
+    try {
+      return await this.run(['sync', 'health']);
+    } catch (err) {
+      if (!(err instanceof Error) || !err.message.includes('send delegate unavailable')) throw err;
+      await sleep(SOCKET_GRACE_MS);
+      return this.run(['sync', 'health']);
+    }
+  }
+
   private async probe(): Promise<SyncTransportHealth | null> {
     if (!(await wacliSupports('syncHealth'))) return null;
 
     const checkedAt = new Date().toISOString();
     try {
-      const raw = await this.run(['sync', 'health']);
+      const raw = await this.askDaemon();
       this.failuresInARow = 0;
       this.last = {
         healthy: true,

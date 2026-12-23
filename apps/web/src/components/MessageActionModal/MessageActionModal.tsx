@@ -219,6 +219,12 @@ const DeleteBody: React.FC<{ action: Action; readOnly: boolean; close: () => voi
           <li>Neither can be undone.</li>
         </ul>
         {readOnly && <SafeModeNote />}
+        {/* wacli cannot hand this one to the running daemon, so sync goes down for it. */}
+        {mutation.isPending && mutation.variables === false && (
+          <p role="status" className="text-[11px] text-mc-safe">
+            Deleting… Sync pauses for a few seconds and reconnects by itself.
+          </p>
+        )}
         {mutation.error && <CopyableError message={errorText(mutation.error) ?? ''} />}
       </div>
       <div className="px-4 py-3 border-t border-mc-border flex flex-wrap items-center justify-end gap-2">

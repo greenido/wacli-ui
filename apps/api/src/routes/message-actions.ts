@@ -13,8 +13,8 @@ import { logger } from '../logger.js';
  * device on this account), so each is refused in safe mode and needs the same
  * explicit `confirm: true` a send does.
  *
- * wacli hands an edit, a pin (0.29+), and a revoke or delete-for-me (0.30+) to
- * the running daemon. Forward it does not (as of 0.30), so that takes the daemon
+ * wacli hands an edit, a pin (0.29+) and a revoke (0.30+) to the running daemon.
+ * Forward and delete-for-me it does not (as of 0.30.2), so those take the daemon
  * down for the length of the command: `runDelegated` tries the hand-off once,
  * and wacli's lock refusal is what sends it the exclusive way.
  */
@@ -98,12 +98,14 @@ export function createMessageActionsRouter(processManager: WacliProcessManager):
     res: Response,
     args: string[],
     timeoutMs: number,
-    activity: { to: string; chatName?: string; message: string; messageId?: string } | null
+    activity: { to: string; chatName?: string; message: string; messageId?: string } | null,
+    /** False for a change no other phone hears of, so none can ask for it again. */
+    reachesOthers = true
   ): Promise<{ result: Record<string, unknown> | null } | null> {
     const logId = activity ? activityStore.record({ ...activity, status: 'pending' }) : null;
     try {
       const result = await processManager.runDelegated((lock, handedOver) =>
-        execWacli<Record<string, unknown>>([...args, ...postSendWaitArgs(handedOver)], {
+        execWacli<Record<string, unknown>>([...args, ...postSendWaitArgs(handedOver || !reachesOthers)], {
           allowMutation: true,
           timeoutMs,
           ...lock,
@@ -215,7 +217,7 @@ export function createMessageActionsRouter(processManager: WacliProcessManager):
             messageId: id,
           }
         : null;
-      const outcome = await run(res, args, 30_000, activity);
+      const outcome = await run(res, args, 30_000, activity, forEveryone);
       if (outcome) res.json({ success: true, data: { deleted: true, forEveryone, chat, id }, error: null });
     } catch (err) {
       next(err);

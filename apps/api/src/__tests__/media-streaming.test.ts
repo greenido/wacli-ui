@@ -50,13 +50,13 @@ describe('media streaming survives a file that goes away', () => {
    * file is flushed to a loopback socket faster than any timer could interrupt
    * it.
    */
-  function failReadsAfter(chunks: number): void {
+  function failReadsAfter(chunks: number, error = new Error('EIO: i/o error, read')): void {
     vi.spyOn(fs, 'createReadStream').mockImplementation((() => {
       let delivered = 0;
       return new Readable({
         read() {
           if (delivered++ < chunks) this.push(Buffer.alloc(64 * 1024, 7));
-          else this.destroy(new Error('EIO: i/o error, read'));
+          else this.destroy(error);
         },
       });
     }) as unknown as typeof fs.createReadStream);
@@ -80,6 +80,16 @@ describe('media streaming survives a file that goes away', () => {
     vi.mocked(fs.createReadStream).mockRestore();
     const after = await request(app).get('/api/media/content').query({ path: mediaPath });
     expect(after.status).toBe(200);
+  });
+
+  it.each(['EPIPE', 'ECONNRESET'])('does not warn when the browser hung up first (%s)', async (code) => {
+    failReadsAfter(1, Object.assign(new Error(`write ${code}`), { code }));
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
+    await expect(
+      request(app).get('/api/media/content').query({ path: mediaPath })
+    ).rejects.toThrow();
+    expect(warn).not.toHaveBeenCalledWith('media', expect.anything(), expect.anything());
   });
 
   it('answers a read that fails before the first byte as an error, not as the file', async () => {

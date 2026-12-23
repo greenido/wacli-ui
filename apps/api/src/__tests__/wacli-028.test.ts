@@ -119,6 +119,25 @@ describe('TransportHealthProbe', () => {
     expect(await probe.check({ daemonConnected: true, fresh: true })).toMatchObject({ healthy: true, error: null });
   });
 
+  it('gives a daemon that has only just connected a moment to open its socket', async () => {
+    const noSocket = new Error('sync health requires a running, responsive sync --follow: send delegate unavailable: dial unix');
+    const run = vi.fn().mockRejectedValueOnce(noSocket).mockResolvedValue({ connection_generation: 1 });
+
+    expect(await new TransportHealthProbe(run).check({ daemonConnected: true })).toMatchObject({
+      healthy: true,
+      error: null,
+    });
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('still counts a socket that stays missing', async () => {
+    const run = vi.fn().mockRejectedValue(new Error('send delegate unavailable: dial unix'));
+    const probe = new TransportHealthProbe(run);
+
+    await probe.check({ daemonConnected: true, fresh: true });
+    expect(await probe.check({ daemonConnected: true, fresh: true })).toMatchObject({ healthy: false });
+  });
+
   it('reuses an answer for a while, and forgets failures across a reconnect', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const run = vi.fn().mockRejectedValue(new Error('no answer'));

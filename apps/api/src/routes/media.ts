@@ -424,8 +424,11 @@ export function createMediaRouter(processManager: WacliProcessManager): Router {
         }
         // A file deleted, unmounted or truncated while it was being served.
         // Headers are out, so there is no status left to send; cut the body off,
-        // which the client sees as a truncated download.
-        logger.warn('media', 'Media stream failed mid-body', { path: filePath, err });
+        // which the client sees as a truncated download. A write that failed is
+        // the client gone again, as a page reload has it, and not worth a warning.
+        if (err.code !== 'EPIPE' && err.code !== 'ECONNRESET') {
+          logger.warn('media', 'Media stream failed mid-body', { path: filePath, err });
+        }
         res.destroy();
       });
     } catch (err) {
