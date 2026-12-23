@@ -355,7 +355,7 @@ Mission Control reads a `.env` file from the directory you start it in (`apps/ap
 | `WACLI_ACCOUNT` | wacli's default | Which account in the store to act as (passed as `--account`) |
 | `WACLI_DISABLE_SYNC` | `0` | `1` runs the API without spawning `wacli sync --follow` (same as `--no-sync`) |
 | `WACLI_POST_SEND_WAIT` | `500ms` | Passed to wacli's `--post-send-wait` on every send |
-| `WACLI_SEND_SPACING` | `1ms` | Passed to `wacli sync --send-spacing` (wacli 0.15.1+). The daemon then drops a queued send or read receipt the console has stopped waiting for, instead of running it late. A range such as `2s-5s` also paces sends; empty leaves the flag off |
+| `WACLI_SEND_SPACING` | — | Passed to `wacli sync --send-spacing` (wacli 0.15.1+) when set. A range such as `2s-5s` paces sends. On wacli older than 0.20, set `1ms` so the daemon drops a queued send the console has stopped waiting for instead of running it late; newer ones do that by themselves |
 | `WACLI_UPDATE_CHECK` | `1` | Twice a day, asks GitHub for the latest wacli release and, if yours is older, says so in the log and in a dismissible notice with the upgrade command. It never upgrades anything. `0` skips the request |
 | `WACLI_PROJECT_STATS` | `1` | Opening Help > Project pulse downloads the project's public stats file from GitHub (cached for an hour). Nothing is fetched until the tab is opened. `0` turns the tab off and never makes the request |
 | `WACLI_PROJECT_STATS_URL` | this repo's `stats` branch | Where Project pulse reads `stats.json`, for a fork that publishes its own. Must be `https`, or `http` to `127.0.0.1`/`localhost` |

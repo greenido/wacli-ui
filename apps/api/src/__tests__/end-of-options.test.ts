@@ -69,6 +69,32 @@ describe('execWacli with an end-of-options marker', () => {
     expect(args.at(-1)).toBe('--store');
   });
 
+  it.each(['-h', '--help', '--json', '--', '--message', 'a=b', ''])(
+    'hands over text spelled %j as the value of its flag',
+    async (text) => {
+      // wacli 0.30.2 refuses such a separate value or answers with its usage,
+      // and "--" cut the options short, which put --store in the message.
+      await execWacli(['send', 'text', '--to', 'a@s.whatsapp.net', '--message', text, '--reply-to', 'ID1']);
+
+      const args = lastArgs();
+      expect(args.slice(0, 7)).toEqual([
+        'send',
+        'text',
+        '--to',
+        'a@s.whatsapp.net',
+        `--message=${text}`,
+        '--reply-to',
+        'ID1',
+      ]);
+      expect(args.slice(7)).toEqual(expect.arrayContaining(['--store', '--account', '--json', '--timeout']));
+    }
+  );
+
+  it('leaves an operand spelled like a text flag alone', async () => {
+    await execWacli(['messages', 'search', '--', '--message']);
+    expect(lastArgs().slice(-2)).toEqual(['--', '--message']);
+  });
+
   it('still appends its flags at the end when there is no marker', async () => {
     await execWacli(['chats', 'list']);
 

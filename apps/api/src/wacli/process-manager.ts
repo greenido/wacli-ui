@@ -32,25 +32,6 @@ export interface ProcessManagerOptions {
 export const DEFAULT_RESPAWN_DEBOUNCE_MS = 750;
 
 /**
- * The gap `sync --send-spacing` keeps between commands handed to the daemon.
- * The gap is not the point - at 1ms it costs nothing. The mode it switches on
- * is.
- *
- * The daemon carries out handed-over commands one at a time. Without the flag a
- * queued command waits its turn however long that takes, then runs with its
- * whole budget still ahead of it - including one whose caller already gave up.
- * Read receipts are slow, because each replays WhatsApp's chat state first, so
- * a few chats opened in a row could hold a send behind them past its deadline:
- * the console reported it failed, and then it went out anyway. In this mode the
- * daemon holds every command to the deadline its caller set: one not started by
- * then is refused, never run late.
- *
- * `WACLI_SEND_SPACING` overrides it: a range such as `2s-5s` paces sends for
- * real, and an empty value leaves the flag off.
- */
-export const DEFAULT_SEND_SPACING = '1ms';
-
-/**
  * What this wacli's `sync --help` prints, to learn which optional flags it
  * takes: `--send-spacing` (0.15.1 and later), `--webhook-secret-file` (0.29.0
  * and later). An older one refuses to start on a flag it does not know, so a
@@ -407,7 +388,9 @@ export class WacliProcessManager {
       args.push('--account', account);
     }
 
-    const sendSpacing = process.env.WACLI_SEND_SPACING ?? DEFAULT_SEND_SPACING;
+    // Opt-in pacing, e.g. `2s-5s`. wacli 0.20+ drops a queued command its caller
+    // gave up on without it.
+    const sendSpacing = process.env.WACLI_SEND_SPACING;
     if (sendSpacing && this.syncTakes(bin, '--send-spacing')) {
       args.push('--send-spacing', sendSpacing);
     }

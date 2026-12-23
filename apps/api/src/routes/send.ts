@@ -136,7 +136,7 @@ export function createSendRouter(processManager: WacliProcessManager): Router {
         return;
       }
 
-      if (!to || typeof to !== 'string' || !message || typeof message !== 'string') {
+      if (!to || typeof to !== 'string' || typeof message !== 'string' || !message.trim()) {
         res.status(400).json({
           success: false,
           data: null,
@@ -253,7 +253,7 @@ export function createSendRouter(processManager: WacliProcessManager): Router {
 
       try {
         const args = ['send', 'file', '--to', to, '--file', file.path, '--filename', file.originalname];
-        if (caption) {
+        if (caption?.trim()) {
           args.push('--caption', caption);
         }
         if (replyTo) {
@@ -598,7 +598,7 @@ export function createSendRouter(processManager: WacliProcessManager): Router {
         return;
       }
 
-      if (!to || !message || !scheduledAt) {
+      if (!to || typeof message !== 'string' || !message.trim() || !scheduledAt) {
         res.status(400).json({
           success: false,
           data: null,

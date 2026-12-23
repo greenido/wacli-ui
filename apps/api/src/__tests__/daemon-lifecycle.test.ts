@@ -209,23 +209,16 @@ describe('Sync daemon supervision with real processes', () => {
     expect(pm.getReconnectAttempts()).toBe(1);
   });
 
-  it('runs the daemon holding handed-over commands to their deadlines', async () => {
+  it('leaves pacing off unless WACLI_SEND_SPACING asks for it', async () => {
     process.env.FAKE_SEND_SPACING = '1';
     pm.start();
     await waitFor(() => pm.isDaemonConnected(), 'the daemon to connect');
 
-    // Without it, a send queued behind slow read receipts outlived its deadline
-    // and went out anyway, after the console had reported it failed.
-    expect(syncLines()[0]).toContain('--send-spacing 1ms');
-
-    // Every command that cannot be handed over brings back a new daemon, and
-    // that one must be the same kind.
-    await pm.executeExclusive(async () => {});
-    await waitFor(() => pm.isDaemonConnected() && syncLines().length === 2, 'the daemon to come back');
-    expect(syncLines()[1]).toContain('--send-spacing 1ms');
+    expect(syncLines()[0]).not.toContain('--send-spacing');
   });
 
   it('starts a wacli that has no --send-spacing without it, rather than not at all', async () => {
+    process.env.WACLI_SEND_SPACING = '2s-5s';
     pm.start();
     await waitFor(() => pm.isDaemonConnected(), 'the daemon to connect');
 
@@ -239,11 +232,17 @@ describe('Sync daemon supervision with real processes', () => {
     await waitFor(() => pm.isDaemonConnected(), 'the daemon to connect');
     expect(syncLines()[0]).toContain('--send-spacing 2s-5s');
 
+    // Every command that cannot be handed over brings back a new daemon, and
+    // that one must be the same kind.
+    await pm.executeExclusive(async () => {});
+    await waitFor(() => pm.isDaemonConnected() && syncLines().length === 2, 'the daemon to come back');
+    expect(syncLines()[1]).toContain('--send-spacing 2s-5s');
+
     await pm.stop();
     process.env.WACLI_SEND_SPACING = '';
     pm.start();
     await waitFor(() => pm.isDaemonConnected(), 'the daemon to connect again');
-    expect(syncLines()[1]).not.toContain('--send-spacing');
+    expect(syncLines()[2]).not.toContain('--send-spacing');
   });
 
   it('hands a wacli 0.29+ the webhook secret in a private file, not on the command line', async () => {

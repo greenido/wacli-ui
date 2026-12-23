@@ -122,9 +122,44 @@ const MESSAGE_TEXT_FLAGS = new Set(['--message', '--caption']);
  * into a bug report.
  */
 export function redactCommand(args: string[]): string[] {
-  return args.map((arg, index) =>
-    index > 0 && MESSAGE_TEXT_FLAGS.has(args[index - 1]) ? '<redacted>' : arg
-  );
+  return args.map((arg, index) => {
+    if (index > 0 && MESSAGE_TEXT_FLAGS.has(args[index - 1])) return '<redacted>';
+    const flag = arg.slice(0, arg.indexOf('='));
+    return MESSAGE_TEXT_FLAGS.has(flag) ? `${flag}=<redacted>` : arg;
+  });
+}
+
+/** Flags whose value is free text, so it can be spelled like an option. */
+const FREE_TEXT_FLAGS = new Set([
+  ...MESSAGE_TEXT_FLAGS,
+  '--alias',
+  '--filename',
+  '--name',
+  '--org',
+  '--query',
+  '--reaction',
+]);
+
+/**
+ * `--message`, `-h` as `--message=-h`.
+ *
+ * wacli 0.30.2 refuses a separate value that reads as an option, and answers a
+ * bare `-h` or `--help` anywhere with its usage, so a message of just that text
+ * never went out. A value of `--` was also taken below for the end of the
+ * options. Joined to its flag, a value is only ever a value, on any wacli.
+ */
+function joinTextValues(args: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--') return [...out, ...args.slice(i)];
+    if (FREE_TEXT_FLAGS.has(args[i]) && i + 1 < args.length) {
+      out.push(`${args[i]}=${args[i + 1]}`);
+      i++;
+    } else {
+      out.push(args[i]);
+    }
+  }
+  return out;
 }
 
 let installCache: { status: WacliInstallStatus; bin: string; expiresAt: number } | null = null;
@@ -249,9 +284,10 @@ async function execWacliOnce<T>(
   // The flags below go in front of it: appended after, they would be read as
   // part of the operand. And "already provided" is judged on the options side
   // only, so a search for the word `--store` cannot stand in for the store.
-  const endOfOptions = args.indexOf('--');
-  const fullArgs = endOfOptions === -1 ? [...args] : args.slice(0, endOfOptions);
-  const operands = endOfOptions === -1 ? [] : args.slice(endOfOptions);
+  const joined = joinTextValues(args);
+  const endOfOptions = joined.indexOf('--');
+  const fullArgs = endOfOptions === -1 ? joined : joined.slice(0, endOfOptions);
+  const operands = endOfOptions === -1 ? [] : joined.slice(endOfOptions);
 
   // Append store / account if configured and not already provided
   const settings = modeManager.getSettings();

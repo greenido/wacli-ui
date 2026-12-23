@@ -84,7 +84,7 @@ export function createContactsRouter(processManager: WacliProcessManager): Route
     try {
       const query = queryString(req, 'query');
       const args = ['groups', 'list', '--limit', '200'];
-      if (query) args.push('--query', query);
+      if (query?.trim()) args.push('--query', query);
 
       const raw = await execWacli<RawGroup[]>(args);
       const groups = (Array.isArray(raw) ? raw : []).map(normalizeGroup);

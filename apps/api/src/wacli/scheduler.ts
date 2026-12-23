@@ -788,7 +788,7 @@ export class Scheduler {
         if (item.fileName) {
           args.push('--filename', item.fileName);
         }
-        if (item.message) {
+        if (item.message?.trim()) {
           args.push('--caption', item.message);
         }
         if (item.replyTo) {
