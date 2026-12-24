@@ -49,7 +49,7 @@ export function isNewerVersion(latest: string, installed: string | null): boolea
 }
 
 /** The binary a command name resolves to on PATH, links followed; null when absent. */
-function resolveBinary(bin: string): string | null {
+export function resolveBinary(bin: string): string | null {
   const candidates = bin.includes(path.sep)
     ? [bin]
     : (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, bin));
