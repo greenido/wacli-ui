@@ -1,5 +1,8 @@
 import type { UnifiedMessage } from '../types.ts';
 
+/** An event as wacli (0.31+) stores it: `[Event] title`, then its start. The card has the rest. */
+const EVENT_TEXT = /^\[(?:Event|Canceled event|Event invite(?:, [a-z ]+)?)\]([^]*?)\nStart \d{4}-\d\d-\d\dT/;
+
 /**
  * One-line preview of a message, for the chat rail.
  *
@@ -33,6 +36,9 @@ export function messagePreviewText(msg: UnifiedMessage): string {
     default:
       break;
   }
+
+  const event = EVENT_TEXT.exec(body);
+  if (event) return `\u{1F4C5} ${event[1].trim() || 'Event'}`;
 
   return body || caption || '';
 }

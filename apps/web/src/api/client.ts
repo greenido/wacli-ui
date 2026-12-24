@@ -423,7 +423,8 @@ export const api = {
     preview?: string;
     confirm: true;
   }) =>
-    request<{ deleted: boolean; forEveryone: boolean }>('/api/messages/delete', {
+    /** `localUpdateFailed`: WhatsApp deleted it, but the local archive still shows it. */
+    request<{ deleted: boolean; forEveryone: boolean; localUpdateFailed?: boolean }>('/api/messages/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),

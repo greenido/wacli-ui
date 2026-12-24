@@ -410,8 +410,18 @@ describe('Message changes', () => {
     expect(activityStore.list({ limit: 1 }).total).toBe(before);
   });
 
+  it.each([true, false])('says when WhatsApp deleted it but the local copy stayed (forEveryone: %s)', async (forEveryone) => {
+    execWacliMock.mockResolvedValueOnce({ delegated: true, store_warning: 'database is busy' });
+    const res = await request(app)
+      .post('/api/messages/delete')
+      .send({ chat, id: 'STUBMSG0001', forEveryone, confirm: true });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ deleted: true, localUpdateFailed: true });
+  });
+
   it('deletes for me without a post-send wait even with the daemon paused', async () => {
-    // wacli never hands this one over, so every one of them takes sync down.
+    // Before 0.31 wacli never hands this one over, so every one takes sync down.
     execWacliMock
       .mockRejectedValueOnce(new StoreLockedError('store is locked (another wacli is running?)', null))
       .mockResolvedValueOnce({ deleted_for_me: true });
