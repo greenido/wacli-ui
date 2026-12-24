@@ -1,3 +1,4 @@
+import { eventDetails } from './eventMessage.ts';
 import { messagePreviewText } from './messagePreview.ts';
 import type { ConversationExport } from '../types.ts';
 
@@ -38,6 +39,8 @@ export function formatTranscript(data: ConversationExport): string {
     if (msg.reactionToId) {
       return transcriptLine(msg.ts, sender, `reacted ${msg.reactionEmoji ?? ''} to an earlier message`.trim());
     }
+    // The preview keeps only an event's title; a transcript wants when and where.
+    if (eventDetails(msg)) return transcriptLine(msg.ts, sender, msg.displayText || msg.text);
     return transcriptLine(msg.ts, sender, messagePreviewText(msg) || '(no content)');
   });
 

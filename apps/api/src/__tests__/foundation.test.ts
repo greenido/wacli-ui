@@ -627,6 +627,16 @@ describe('isDiskLoggingEnabled', () => {
   });
 });
 
+describe('messagePreviewText of an event (wacli 0.31+)', () => {
+  const preview = (text: string) => messagePreviewText(normalizeMessage({ Text: text, DisplayText: text }));
+
+  it('names the event, and leaves lookalikes alone', () => {
+    expect(preview('[Event] Engine demo\nStart 2026-12-28T17:00:00Z\nExample Hall')).toBe('\u{1F4C5} Engine demo');
+    expect(preview('[Canceled event]\nStart 2026-12-28T17:00:00Z')).toBe('\u{1F4C5} Event');
+    expect(preview('[Event] is what I typed')).toBe('[Event] is what I typed');
+  });
+});
+
 describe('messagePreviewText', () => {
   const base = (over: Partial<UnifiedMessage> = {}): UnifiedMessage => ({
     ...normalizeMessage({ ChatJID: '15551234567@s.whatsapp.net', MsgID: 'MSG-1' }),

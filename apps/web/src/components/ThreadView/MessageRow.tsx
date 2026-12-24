@@ -2,8 +2,10 @@ import React, { useCallback, useState } from 'react';
 import { Reply, Smile, Check, CheckCheck, Clock, Copy, Star, Bookmark, Forward, Pencil, Pin, Trash2, History } from 'lucide-react';
 import { detectTextDirection } from '../../lib/textDirection.ts';
 import { fullTimestamp } from '../../lib/messageDates.ts';
+import { EventCard } from './EventCard.tsx';
 import { LocationCard } from './LocationCard.tsx';
 import { MediaViewer } from './MediaViewer.tsx';
+import { eventDetails } from '../../lib/eventMessage.ts';
 import { isLocationMessage } from '../../lib/location.ts';
 import { EmojiReactionDrawer } from './EmojiReactionDrawer.tsx';
 import { ReactionSummary } from './ReactionSummary.tsx';
@@ -90,6 +92,7 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
   selfUser,
 }) {
   const isMe = msg.fromMe;
+  const event = eventDetails(msg);
   const mentionsMe = mentionsSelf(msg, selfUser);
   // Still on its way out, under a local id WhatsApp has never seen: a reply,
   // reaction or bookmark aimed at it would point at nothing.
@@ -163,13 +166,15 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
           <MediaViewer msg={msg} chatJid={mediaChatJid} />
         )}
 
+        {event && <EventCard event={event} />}
+
         {/* Body Text — selectable so operators can copy codes, addresses, numbers.
             `dir` is per message, not per chat: a thread mixes Hebrew and
             English freely, and it is the body that decides which edge it
             hangs from and where its punctuation lands. A revoked message
             shows our own English notice, so it stays left-to-right. */}
         {/* A location's text is wacli's stand-in ("Sent location"); the card says it better. */}
-        {(msg.revoked || msg.text || (msg.displayText && !isLocationMessage(msg))) && (
+        {!event && (msg.revoked || msg.text || (msg.displayText && !isLocationMessage(msg))) && (
           <div
             dir={msg.revoked ? 'ltr' : detectTextDirection(msg.displayText || msg.text)}
             className="whitespace-pre-wrap break-words leading-relaxed select-text cursor-text text-start"

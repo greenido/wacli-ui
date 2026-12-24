@@ -220,6 +220,20 @@ describe('MessageActionModal', () => {
       expect(deleteMessage).toHaveBeenCalledWith(expect.objectContaining({ forEveryone: false }));
     });
 
+    it('stays open to say the local copy could not be updated', async () => {
+      const user = userEvent.setup();
+      deleteMessage.mockResolvedValue({ deleted: true, localUpdateFailed: true });
+      open('delete');
+      await live();
+      await user.click(screen.getByRole('button', { name: 'DELETE FOR EVERYONE' }));
+
+      expect(await screen.findByRole('status')).toHaveTextContent(/Don’t delete it again/);
+      expect(screen.getByRole('button', { name: 'DELETE FOR EVERYONE' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'DELETE FOR ME' })).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'CLOSE' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
     it('starts on Cancel, since neither can be undone', async () => {
       open('delete');
       await live();

@@ -190,8 +190,13 @@ const DeleteBody: React.FC<{ action: Action; readOnly: boolean; close: () => voi
         preview: previewOf(action.msg),
         confirm: true,
       }),
-    onSuccess: () => settle(action.chatJid),
+    // Left open when there is something to say about it.
+    onSuccess: (result) => {
+      if (!result.localUpdateFailed) settle(action.chatJid);
+    },
   });
+
+  const done = mutation.isSuccess;
 
   return (
     <>
@@ -226,15 +231,21 @@ const DeleteBody: React.FC<{ action: Action; readOnly: boolean; close: () => voi
             Deleting… Sync pauses for a few seconds and reconnects by itself.
           </p>
         )}
+        {done && (
+          <p role="status" className="text-[11px] text-mc-safe">
+            WhatsApp deleted it, but wacli could not update its own copy, so it may still show here. Don’t
+            delete it again.
+          </p>
+        )}
         {mutation.error && <CopyableError message={errorText(mutation.error) ?? ''} />}
       </div>
       <div className="px-4 py-3 border-t border-mc-border flex flex-wrap items-center justify-end gap-2">
-        <button data-autofocus onClick={close} className={CANCEL}>
-          CANCEL
+        <button data-autofocus onClick={done ? () => settle(action.chatJid) : close} className={CANCEL}>
+          {done ? 'CLOSE' : 'CANCEL'}
         </button>
         <button
           onClick={() => mutation.mutate(false)}
-          disabled={readOnly || !forMeAllowed || mutation.isPending}
+          disabled={readOnly || !forMeAllowed || mutation.isPending || done}
           className={DANGER}
         >
           DELETE FOR ME
@@ -242,7 +253,7 @@ const DeleteBody: React.FC<{ action: Action; readOnly: boolean; close: () => voi
         {forEveryoneAllowed && (
           <button
             onClick={() => mutation.mutate(true)}
-            disabled={readOnly || mutation.isPending}
+            disabled={readOnly || mutation.isPending || done}
             className={DANGER}
           >
             DELETE FOR EVERYONE

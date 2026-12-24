@@ -218,7 +218,18 @@ export function createMessageActionsRouter(processManager: WacliProcessManager):
           }
         : null;
       const outcome = await run(res, args, 30_000, activity, forEveryone);
-      if (outcome) res.json({ success: true, data: { deleted: true, forEveryone, chat, id }, error: null });
+      if (outcome) {
+        // WhatsApp took the delete, but wacli could not mark it in the store, so
+        // the message stays in the thread. Not a failure: it must not be retried.
+        const warning = outcome.result?.store_warning;
+        const localUpdateFailed = typeof warning === 'string' && warning !== '';
+        if (localUpdateFailed) logger.warn('send', 'Deleted on WhatsApp but not in the local store', { chat, id, warning });
+        res.json({
+          success: true,
+          data: { deleted: true, forEveryone, chat, id, ...(localUpdateFailed && { localUpdateFailed }) },
+          error: null,
+        });
+      }
     } catch (err) {
       next(err);
     }
