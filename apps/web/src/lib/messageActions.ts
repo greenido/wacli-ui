@@ -3,9 +3,10 @@ import type { GroupRole, UnifiedMessage } from '../types.ts';
 /**
  * What can be done to a message that already exists: change it, or (wacli
  * 0.28+) read what it said before an edit, or ask the phone for the messages
- * just before it, or (0.29+) pin it, or see who it reached.
+ * just before it, or (0.29+) pin it, or see who it reached, or (0.31+) answer
+ * a group message in a direct chat with whoever wrote it.
  */
-export type MessageActionKind = 'edit' | 'delete' | 'forward' | 'history' | 'fill-gap' | 'pin' | 'receipts';
+export type MessageActionKind = 'edit' | 'delete' | 'forward' | 'history' | 'fill-gap' | 'pin' | 'receipts' | 'reply-privately';
 
 /**
  * How long WhatsApp lets you edit a text after sending it (whatsmeow's
@@ -91,6 +92,20 @@ const PINNABLE_CHAT = /@(?:s\.whatsapp\.net|lid|g\.us)$/;
 
 export function canPin(msg: UnifiedMessage): boolean {
   return isActionable(msg) && PINNABLE_CHAT.test(msg.chatJid);
+}
+
+/**
+ * Someone else's group message, which wacli 0.31+ can quote in a direct chat
+ * with its author. wacli also needs the author's linked ID, which it saves
+ * only from 0.31 on and does not report, so an older message is refused on send.
+ */
+export function canReplyPrivately(msg: UnifiedMessage): boolean {
+  return (
+    isActionable(msg) &&
+    !msg.fromMe &&
+    msg.chatJid.endsWith('@g.us') &&
+    /@(?:s\.whatsapp\.net|lid)$/.test(msg.senderJid)
+  );
 }
 
 /** One of your own sent messages, the only kind recipients report on. */

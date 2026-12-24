@@ -125,6 +125,7 @@ There's no `--host` flag, and that's on purpose. See [Security & privacy](#secur
 - Hover a message to reply, react, copy or bookmark. The emoji drawer has a quick row, four categories, a search box, and the good sense to open where a sidebar won't cover it.
 - **Typo? Wrong chat? Fix it.** The same hover bar can **forward** a message (pick a chat and it's read back to you before it goes), **edit** your own text for 20 minutes after sending (WhatsApp's limit, not ours), and **delete** it, for everyone (your own, within about two and a half days) or just for you. The buttons only show up where WhatsApp would actually allow them.
 - **Pin it to the top** (wacli 0.29+): the pin icon pins a message for everyone in a direct or group chat, for 24 hours, 7 days or 30 days, or takes a pin down. wacli sends pins but doesn't record the ones it receives, so Mission Control can't tell which message is pinned right now and always offers Unpin too. Forwarding a photo, video, GIF or document also lets you rewrite or drop its caption on the way out.
+- **Reply privately.** (wacli 0.31+) Answer a group message in a direct chat with whoever wrote it, quoting it there. The group never knows. Text only, and only for messages that arrived since you upgraded to 0.31.
 - **Group admin? Clean up.** (wacli 0.30+) In a group where you're an admin, **delete** works on anyone's message, for everyone, inside the same two-and-a-half-day window WhatsApp gives you for your own. The group's **Chat info** now lists its members, with who's an admin, who's the owner and any member labels; **REFRESH** asks WhatsApp for the current list (0.18+ for the list itself).
 - **Who actually read it?** (wacli 0.29+) Click the ticks on your own message for **Message info**: everyone who read it and everyone it only reached, by name, with times. In a group that finally answers "blue ticks, but from whom?".
 - A composer that keeps a separate draft, attachment and reply target for every chat, with [quick replies](#-quick-replies) one `/` away.
@@ -423,7 +424,7 @@ The UI is just a client of a small local API, so you can script against it too. 
 | `DELETE` | `/api/templates/:id` | Delete a quick reply |
 | `POST` | `/api/templates/:id/use` | Record that a quick reply was used, which moves it to the top |
 | `GET` | `/api/project-stats` | The project's public npm and GitHub numbers for Help > Project pulse, fetched from GitHub on request and cached for an hour (`enabled: false` when `WACLI_PROJECT_STATS=0`) |
-| `POST` | `/api/send/text` | Send a text or a reply (`{ to, message, replyTo?, confirm: true }`) |
+| `POST` | `/api/send/text` | Send a text or a reply (`{ to, message, replyTo?, confirm: true }`). Add `replyToChat` (a group JID) to quote a group message in a direct chat with its author (wacli 0.31+, `501` before; `409` when wacli can't confirm the author) |
 | `POST` | `/api/send/file` | Send a file (`multipart/form-data`: `file`, `to`, `caption?`, `replyTo?`, `confirm`) |
 | `POST` | `/api/send/status` | Post a status (`multipart/form-data` or JSON: `message?`, `backgroundColor?` (`#RRGGBB`), `font?`, `file?` (photo or video), `confirm`) |
 | `POST` | `/api/send/react` | React with an emoji (`{ to, id, reaction, sender?, confirm: true }`) |

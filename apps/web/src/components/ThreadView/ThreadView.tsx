@@ -90,6 +90,7 @@ export const ThreadView: React.FC = () => {
   const canShowEdits = health?.wacliCapabilities?.editHistory === true;
   const canFillGap = health?.wacliCapabilities?.backfillBefore === true;
   const canListReceipts = health?.wacliCapabilities?.receiptDetails === true;
+  const canReplyInPrivate = health?.wacliCapabilities?.privateReply === true;
   const canPinMessages = health?.wacliCapabilities?.pinMessage === true;
   const selfUser = jidUser(health?.doctor?.linkedJid) || null;
 
@@ -614,6 +615,7 @@ export const ThreadView: React.FC = () => {
                   canFillGap={canFillGap}
                   canListReceipts={canListReceipts}
                   canPinMessages={canPinMessages}
+                  canReplyInPrivate={canReplyInPrivate}
                   selfUser={selfUser}
                 />
               </React.Fragment>

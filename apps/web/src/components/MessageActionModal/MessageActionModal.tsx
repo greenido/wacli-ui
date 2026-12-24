@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCheck, Forward, History, Loader2, Lock, Pencil, Pin, Search, Trash2, X } from 'lucide-react';
+import { CheckCheck, Forward, History, Loader2, Lock, MessageSquareReply, Pencil, Pin, Search, Trash2, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
 import { useAppStore } from '../../store/appStore.ts';
@@ -686,6 +686,81 @@ const ReceiptsBody: React.FC<{ action: Action; readOnly: boolean; close: () => v
   );
 };
 
+/**
+ * Answers a group message in a direct chat with whoever wrote it, quoting it
+ * there. Text only: that is all wacli can send with a quote from another chat.
+ */
+const ReplyPrivatelyBody: React.FC<{ action: Action; readOnly: boolean; close: () => void }> = ({
+  action,
+  readOnly,
+  close,
+}) => {
+  const settle = useSettle(close);
+  const [draft, setDraft] = useState('');
+  const author = action.msg.senderJid;
+  const name = action.msg.senderName || author.split('@')[0];
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      api.sendText({
+        to: author,
+        chatName: name,
+        message: draft,
+        replyTo: action.msg.msgId,
+        replyToChat: action.chatJid,
+        confirm: true,
+      }),
+    onSuccess: () => settle(author),
+  });
+
+  const blocked = readOnly || !draft.trim() || mutation.isPending;
+  const send = () => {
+    if (!blocked) mutation.mutate();
+  };
+
+  return (
+    <>
+      <div className="p-5 space-y-3">
+        <Original msg={action.msg} label={`${name} wrote`} />
+        <label className="block space-y-1">
+          <span className="text-[10px] font-mono uppercase text-mc-textMuted">Your private reply</span>
+          <textarea
+            data-autofocus
+            value={draft}
+            dir={detectTextDirection(draft)}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            rows={4}
+            className="w-full p-2 rounded border border-mc-border bg-mc-bg text-xs text-mc-text focus:outline-none focus:border-mc-accent resize-y text-start"
+          />
+        </label>
+        <p className="text-[11px] font-mono text-mc-textMuted break-words">
+          Goes only to <span className="text-mc-text">{name}</span> ({author}), with their message quoted. The
+          group doesn’t see it.
+        </p>
+        <p className="text-[11px] font-mono text-mc-textMuted">
+          Works for messages received since wacli 0.31.
+        </p>
+        {readOnly && <SafeModeNote />}
+        {mutation.error && <CopyableError message={errorText(mutation.error) ?? ''} />}
+      </div>
+      <div className="px-4 py-3 border-t border-mc-border flex items-center justify-end gap-2">
+        <button onClick={close} className={CANCEL}>
+          CANCEL
+        </button>
+        <button onClick={send} disabled={blocked} className={LIVE} title="Cmd/Ctrl+Enter">
+          {mutation.isPending ? 'SENDING...' : 'SEND PRIVATELY'}
+        </button>
+      </div>
+    </>
+  );
+};
+
 const TITLES = {
   edit: { text: 'EDIT MESSAGE', icon: <Pencil size={15} className="text-mc-accent" /> },
   delete: { text: 'DELETE MESSAGE', icon: <Trash2 size={15} className="text-mc-danger" /> },
@@ -693,6 +768,7 @@ const TITLES = {
   history: { text: 'EDIT HISTORY', icon: <History size={15} className="text-mc-accent" /> },
   'fill-gap': { text: 'FETCH EARLIER MESSAGES', icon: <History size={15} className="text-mc-accent" /> },
   pin: { text: 'PIN MESSAGE', icon: <Pin size={15} className="text-mc-accent" /> },
+  'reply-privately': { text: 'REPLY PRIVATELY', icon: <MessageSquareReply size={15} className="text-mc-accent" /> },
   receipts: { text: 'MESSAGE INFO', icon: <CheckCheck size={15} className="text-mc-accent" /> },
 } as const;
 
@@ -704,6 +780,7 @@ const BODIES = {
   'fill-gap': FillGapBody,
   pin: PinBody,
   receipts: ReceiptsBody,
+  'reply-privately': ReplyPrivatelyBody,
 } as const;
 
 /**
@@ -711,7 +788,8 @@ const BODIES = {
  * change: the message as it stands, what will happen to it, and for a forward
  * the chat it goes to, all on screen before the button that does it. The same
  * dialog shows an edited message's earlier versions and who a sent message
- * reached, and asks the phone for messages missing before one.
+ * reached, asks the phone for messages missing before one, and answers a group
+ * message in private.
  */
 export const MessageActionModal: React.FC = () => {
   const activeModal = useAppStore((s) => s.activeModal);

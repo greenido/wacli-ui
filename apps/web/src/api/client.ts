@@ -346,6 +346,8 @@ export const api = {
     chatName?: string;
     message: string;
     replyTo?: string;
+    /** The group `replyTo` is in, to quote it in a direct chat with its author (wacli 0.31+). */
+    replyToChat?: string;
     confirm: boolean;
   }) =>
     request<{ sent: boolean; messageId?: string }>('/api/send/text', {

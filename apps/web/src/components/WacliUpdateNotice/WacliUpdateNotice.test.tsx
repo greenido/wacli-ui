@@ -44,6 +44,7 @@ function health(wacliUpdate: MissionControlStatus['wacliUpdate']): MissionContro
       whatsappLists: false,
       receiptDetails: false,
       pinMessage: false,
+      privateReply: false,
       forwardCaption: false,
       groupMembers: true,
       adminDelete: false,

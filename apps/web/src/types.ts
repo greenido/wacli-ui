@@ -294,6 +294,7 @@ export type WacliCapability =
   | 'whatsappLists'
   | 'receiptDetails'
   | 'pinMessage'
+  | 'privateReply'
   | 'forwardCaption'
   | 'groupMembers'
   | 'adminDelete';

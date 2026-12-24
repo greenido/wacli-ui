@@ -1506,6 +1506,21 @@ describe('ThreadView message changes', () => {
     expect(screen.queryByRole('button', { name: /Message info/ })).not.toBeInTheDocument();
   });
 
+  it('offers a private reply on others’ group messages only (0.31+)', async () => {
+    const user = userEvent.setup();
+    const GROUP = '120363000000000001@g.us';
+    getHealth.mockResolvedValue({ ...HEALTHY, wacliCapabilities: { privateReply: true } });
+    const inGroup = { chatJid: GROUP, senderJid: '15550100003@s.whatsapp.net' };
+    const mine = { ...message(2), ...inGroup, msgId: 'MSG-MINE', fromMe: true, text: 'mine', displayText: 'mine' };
+    const theirs = { ...message(1), ...inGroup, msgId: 'MSG-THEIRS', fromMe: false };
+    getMessages.mockResolvedValue({ messages: [mine, theirs, { ...message(3), fromMe: false }], hasMore: false });
+    renderThread();
+
+    await screen.findByText('mine');
+    await user.click(await screen.findByTitle('Reply privately'));
+    expect(useAppStore.getState().messageAction).toMatchObject({ kind: 'reply-privately', msg: { msgId: 'MSG-THEIRS' } });
+  });
+
   it('opens pin for any message and message info for your own (0.29+)', async () => {
     const user = userEvent.setup();
     getHealth.mockResolvedValue({ ...HEALTHY, wacliCapabilities: { pinMessage: true, receiptDetails: true } });

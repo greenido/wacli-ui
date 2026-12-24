@@ -36,6 +36,8 @@ const SINCE = {
   receiptDetails: [0, 29, 0],
   /** `messages pin`, which pins a message in a chat for everyone. */
   pinMessage: [0, 29, 0],
+  /** `send text --reply-to-chat`, a direct message quoting a group message. */
+  privateReply: [0, 31, 0],
   /** `messages forward --caption`, which replaces a forwarded media caption. */
   forwardCaption: [0, 29, 0],
   /** `groups participants list`, the saved roster of a group with each member's role. */

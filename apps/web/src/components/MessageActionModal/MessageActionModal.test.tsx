@@ -19,6 +19,7 @@ const getMessageEdits = vi.hoisted(() => vi.fn());
 const backfillHistory = vi.hoisted(() => vi.fn());
 const pinMessage = vi.hoisted(() => vi.fn());
 const getMessage = vi.hoisted(() => vi.fn());
+const sendText = vi.hoisted(() => vi.fn());
 const getGroupMembers = vi.hoisted(() => vi.fn());
 
 vi.mock('../../api/client.ts', () => ({
@@ -35,6 +36,7 @@ vi.mock('../../api/client.ts', () => ({
     pinMessage,
     getMessage,
     getGroupMembers,
+    sendText,
   },
   ApiClientError: class extends Error {},
 }));
@@ -494,6 +496,54 @@ describe('MessageActionModal', () => {
 
       expect(screen.getByRole('button', { name: 'PIN' })).toBeDisabled();
       expect(screen.getByRole('button', { name: 'UNPIN' })).toBeDisabled();
+    });
+  });
+
+  describe('reply privately (wacli 0.31+)', () => {
+    const GROUP = '120363000000000001@g.us';
+    const GRACE = '15550100003@s.whatsapp.net';
+    const theirs = () => msg({ chatJid: GROUP, fromMe: false, senderJid: GRACE, senderName: 'Grace Hopper' });
+
+    it('sends to the author, quoting the message from the group', async () => {
+      const user = userEvent.setup();
+      sendText.mockResolvedValue({ sent: true });
+      open('reply-privately', theirs(), GROUP);
+      await live();
+      const send = screen.getByRole('button', { name: 'SEND PRIVATELY' });
+      expect(send).toBeDisabled();
+
+      await user.type(screen.getByRole('textbox', { name: 'Your private reply' }), 'just us');
+      await user.click(send);
+
+      expect(sendText).toHaveBeenCalledExactlyOnceWith({
+        to: GRACE,
+        chatName: 'Grace Hopper',
+        message: 'just us',
+        replyTo: 'MSG000001',
+        replyToChat: GROUP,
+        confirm: true,
+      });
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('keeps the draft when wacli refuses', async () => {
+      const user = userEvent.setup();
+      sendText.mockRejectedValue(new Error('this one is older'));
+      open('reply-privately', theirs(), GROUP);
+      await live();
+      await user.type(screen.getByRole('textbox', { name: 'Your private reply' }), 'just us');
+      await user.click(screen.getByRole('button', { name: 'SEND PRIVATELY' }));
+
+      expect(await screen.findByText(/this one is older/)).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Your private reply' })).toHaveValue('just us');
+    });
+
+    it('cannot send in safe mode', async () => {
+      const user = userEvent.setup();
+      getMode.mockResolvedValue({ readOnly: true });
+      open('reply-privately', theirs(), GROUP);
+      await user.type(screen.getByRole('textbox', { name: 'Your private reply' }), 'just us');
+      expect(screen.getByRole('button', { name: 'SEND PRIVATELY' })).toBeDisabled();
     });
   });
 
