@@ -6,7 +6,8 @@ import os from 'node:os';
 import readline from 'node:readline';
 import { logger } from '../logger.js';
 import { modeManager } from './mode.js';
-import { StoreLockedError } from './store-lock.js';
+import { isOutdatedDaemonMessage, StoreLockedError } from './store-lock.js';
+import { resolveBinary } from './update-check.js';
 import type { MissionControlStatus } from '../types.js';
 
 export type ProcessState = MissionControlStatus['processState'];
@@ -50,6 +51,22 @@ export function syncHelpText(bin: string): string {
 /** Whether `sync --help` output names `flag` as a flag of its own. */
 export function syncHelpNames(help: string, flag: string): boolean {
   return new RegExp(`(^|\\s)${flag}(\\s|=|$)`, 'm').test(help);
+}
+
+/**
+ * Which build of wacli `bin` is right now, without running it: the file it
+ * resolves to, its size and when it was written. An upgrade changes at least
+ * one of them. Null when there is no such file, as halfway through an upgrade.
+ */
+export function binaryFingerprint(bin: string): string | null {
+  const file = resolveBinary(bin);
+  if (!file) return null;
+  try {
+    const { size, mtimeMs } = fs.statSync(file);
+    return `${file}:${size}:${mtimeMs}`;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -157,6 +174,8 @@ export class WacliProcessManager {
   private spawnedPids: number[] = [];
   /** What syncHelpText() printed, and for which binary. */
   private syncHelpProbe: { bin: string; help: string } | null = null;
+  /** The wacli build the current daemon was started from. */
+  private daemonBinary: string | null = null;
   /**
    * The private directory holding the webhook secret for `--webhook-secret-file`.
    * Made on first use, removed when this process goes down.
@@ -357,6 +376,10 @@ export class WacliProcessManager {
 
   private spawnSyncProcess(): void {
     const bin = process.env.WACLI_BIN ?? 'wacli';
+    const binary = binaryFingerprint(bin);
+    // A new build may take flags the last one did not.
+    if (binary !== this.daemonBinary) this.syncHelpProbe = null;
+    this.daemonBinary = binary;
     const settings = modeManager.getSettings();
     const webhookUrl = `http://127.0.0.1:${this.apiPort}/internal/wacli/webhook`;
 
@@ -524,6 +547,25 @@ export class WacliProcessManager {
     this.start();
   }
 
+  /**
+   * Replaces a daemon whose wacli has been upgraded since it started.
+   *
+   * The process keeps running the old build until something restarts it. Until
+   * then it has none of the release's fixes, and refuses commands only the new
+   * CLI knows. Goes through executeExclusive(), so a send the daemon is
+   * carrying finishes first, and a daemon stopped meanwhile stays stopped.
+   */
+  public async restartIfUpgraded(): Promise<boolean> {
+    // Exclusive work already queued brings the daemon back on the new build.
+    if (!this.child || !this.daemonBinary || this.isPaused || this.exclusiveWaiters > 0) return false;
+    const current = binaryFingerprint(process.env.WACLI_BIN ?? 'wacli');
+    if (!current || current === this.daemonBinary) return false;
+
+    logger.info('process', 'wacli was upgraded; restarting the sync daemon on the new version');
+    await this.executeExclusive(async () => {});
+    return true;
+  }
+
   private handleStderrLine(line: string): void {
     const trimmed = line.trim();
     if (!trimmed) return;
@@ -685,12 +727,14 @@ export class WacliProcessManager {
    *
    * wacli reports the store lock only when it could not hand the command over
    * (no socket yet, or a wacli too old to take it), so nothing went out and the
-   * command runs again with the daemon paused. Any other failure came after the
-   * hand-over and is not retried: the message may already be on its way.
+   * command runs again with the daemon paused. So does one that a daemon older
+   * than the CLI refused; the daemon then comes back on the new version. Any
+   * other failure came after the hand-over and is not retried: the message may
+   * already be on its way.
    *
    * `action` gets the options to pass to execWacli. Handed over, that is one
    * lock attempt: a retry would lose the same race again. Nor `--lock-wait`,
-   * which makes wacli sit out the whole wait before it tries the socket.
+   * which before wacli 0.31 sat out the whole wait before trying the socket.
    * `handedOver` says which run this is, for flags that only matter when the
    * CLI keeps its own connection (see postSendWaitArgs).
    */
@@ -703,11 +747,10 @@ export class WacliProcessManager {
       try {
         return await handedOver;
       } catch (err) {
-        if (!(err instanceof StoreLockedError)) throw err;
+        const reason = err instanceof Error ? err.message : String(err);
+        if (!(err instanceof StoreLockedError) && !isOutdatedDaemonMessage(reason)) throw err;
         // The message only: this is routine, and a stack trace read as a crash.
-        logger.info('process', 'Sync daemon did not take the command; pausing it instead', {
-          reason: err.message,
-        });
+        logger.info('process', 'Sync daemon did not take the command; pausing it instead', { reason });
       } finally {
         this.delegated.delete(handedOver);
       }

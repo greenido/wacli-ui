@@ -117,6 +117,47 @@ describe('Sync daemon supervision with real processes', () => {
     }
   });
 
+  it('replaces the daemon once when wacli is upgraded under it', async () => {
+    const bin = path.join(dir, 'wacli');
+    fs.copyFileSync(FAKE_WACLI, bin);
+    fs.chmodSync(bin, 0o755);
+    process.env.WACLI_BIN = bin;
+    pm.start();
+    await waitFor(() => pm.isDaemonConnected(), 'the daemon to connect');
+    const [before] = syncPids();
+
+    expect(await pm.restartIfUpgraded()).toBe(false);
+
+    // Mid-upgrade there is no binary at all; the daemon is left alone.
+    fs.rmSync(bin);
+    expect(await pm.restartIfUpgraded()).toBe(false);
+
+    fs.writeFileSync(bin, `${fs.readFileSync(FAKE_WACLI, 'utf8')}\n# a newer build\n`, { mode: 0o755 });
+    process.env.FAKE_SECRET_FILE = '1';
+    expect(await pm.restartIfUpgraded()).toBe(true);
+    await waitFor(() => syncPids().length === 2 && pm.isDaemonConnected(), 'the new daemon to connect');
+
+    expect(isAlive(before)).toBe(false);
+    expect(liveDaemons()).toEqual([pm.getPid()]);
+    // Asked again what `sync` takes, so the new build's flags are used.
+    expect(syncLines()[1]).toContain('--webhook-secret-file');
+    expect(await pm.restartIfUpgraded()).toBe(false);
+  });
+
+  it('leaves a stopped daemon stopped after an upgrade', async () => {
+    const bin = path.join(dir, 'wacli');
+    fs.copyFileSync(FAKE_WACLI, bin);
+    fs.chmodSync(bin, 0o755);
+    process.env.WACLI_BIN = bin;
+    pm.start();
+    await waitFor(() => pm.isDaemonConnected(), 'the daemon to connect');
+    await pm.stop();
+
+    fs.appendFileSync(bin, '\n# a newer build\n');
+    expect(await pm.restartIfUpgraded()).toBe(false);
+    expect(liveDaemons()).toEqual([]);
+  });
+
   it('comes back as one tracked daemon when Restart is pressed during a send', async () => {
     pm.start();
     await waitFor(() => pm.isDaemonConnected(), 'the daemon to connect');

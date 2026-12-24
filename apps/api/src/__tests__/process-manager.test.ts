@@ -687,6 +687,23 @@ describe('WacliProcessManager handing commands to the daemon', () => {
     expect(spawn).toHaveBeenCalledTimes(1);
   });
 
+  it('runs it again with the daemon paused when the daemon is older than the CLI', async () => {
+    const { pm, spawn, child } = connectedManager();
+    const action = vi
+      .fn<(lock: DelegationOptions) => Promise<string>>()
+      .mockRejectedValueOnce(
+        new Error('unsupported send kind "delete_for_me_bound"; restart sync --follow after upgrading. Nothing was deleted')
+      )
+      .mockResolvedValueOnce('deleted');
+
+    await expect(pm.runDelegated(action)).resolves.toBe('deleted');
+    await tick();
+
+    expect(action).toHaveBeenNthCalledWith(2, {}, false);
+    expect(child.kill).toHaveBeenCalledTimes(1);
+    expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
   it('never runs a command twice when it failed after the hand-over', async () => {
     const { pm, child } = connectedManager();
     const action = vi.fn(async () => {

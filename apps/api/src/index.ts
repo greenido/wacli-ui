@@ -71,6 +71,9 @@ export function findWebDistDir(): string | null {
  */
 const SLOW_REQUEST_MS = 1_500;
 
+/** How often to look for a wacli upgraded under the running daemon: two file stats. */
+const UPGRADE_CHECK_INTERVAL_MS = 30_000;
+
 /** How long a shutdown waits on connections before it stops being polite. */
 const SHUTDOWN_GRACE_MS = 5_000;
 
@@ -499,6 +502,15 @@ export function startServer(port = PORT, host = HOST): ServerInstance {
     startSyncAtBoot(pm);
     startWacliUpdateChecks();
   });
+
+  // A wacli upgraded while the console is open leaves the old daemon running.
+  const upgradeCheck = setInterval(() => {
+    pm.restartIfUpgraded().catch((err) =>
+      logger.warn('process', 'Could not restart the sync daemon after a wacli upgrade', { err })
+    );
+  }, UPGRADE_CHECK_INTERVAL_MS);
+  upgradeCheck.unref();
+  server.once('close', () => clearInterval(upgradeCheck));
 
   const gracefulShutdown = (signal: string) =>
     shutdown(signal, {

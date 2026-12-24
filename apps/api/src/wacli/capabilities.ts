@@ -42,6 +42,8 @@ const SINCE = {
   groupMembers: [0, 18, 0],
   /** `messages revoke` of another member's message, as a group admin. */
   adminDelete: [0, 30, 0],
+  /** `messages delete --for-me` runs through the sync daemon instead of pausing it. */
+  delegatedDeleteForMe: [0, 31, 0],
 } as const satisfies Record<WacliCapability, readonly [number, number, number]>;
 
 // The names live in types.ts, which the web app mirrors; `satisfies` above

@@ -171,6 +171,7 @@ const DeleteBody: React.FC<{ action: Action; readOnly: boolean; close: () => voi
   // Someone else's group message: an admin can delete it for everyone (wacli
   // 0.30+). The roster says whether this account is one.
   const { data: health } = useHealth();
+  const syncStaysUp = health?.wacliCapabilities?.delegatedDeleteForMe === true;
   const mayBeAdminDelete =
     health?.wacliCapabilities?.adminDelete === true && !action.msg.fromMe && action.chatJid.endsWith('@g.us');
   const { data: roster, isLoading: rosterLoading } = useGroupMembers(action.chatJid, mayBeAdminDelete);
@@ -219,8 +220,8 @@ const DeleteBody: React.FC<{ action: Action; readOnly: boolean; close: () => voi
           <li>Neither can be undone.</li>
         </ul>
         {readOnly && <SafeModeNote />}
-        {/* wacli cannot hand this one to the running daemon, so sync goes down for it. */}
-        {mutation.isPending && mutation.variables === false && (
+        {/* Before 0.31 wacli cannot hand this one to the running daemon, so sync goes down for it. */}
+        {mutation.isPending && mutation.variables === false && !syncStaysUp && (
           <p role="status" className="text-[11px] text-mc-safe">
             Deleting… Sync pauses for a few seconds and reconnects by itself.
           </p>

@@ -13,9 +13,9 @@ import { logger } from '../logger.js';
  * device on this account), so each is refused in safe mode and needs the same
  * explicit `confirm: true` a send does.
  *
- * wacli hands an edit, a pin (0.29+) and a revoke (0.30+) to the running daemon.
- * Forward and delete-for-me it does not (as of 0.30.2), so those take the daemon
- * down for the length of the command: `runDelegated` tries the hand-off once,
+ * wacli hands an edit, a pin (0.29+), a revoke (0.30+) and a delete-for-me
+ * (0.31+) to the running daemon. Forward it does not (as of 0.31.0), so that
+ * takes the daemon down for the length of the command: `runDelegated` tries the hand-off once,
  * and wacli's lock refusal is what sends it the exclusive way.
  */
 

@@ -47,6 +47,7 @@ function health(wacliUpdate: MissionControlStatus['wacliUpdate']): MissionContro
       forwardCaption: false,
       groupMembers: true,
       adminDelete: false,
+      delegatedDeleteForMe: false,
     },
   };
 }

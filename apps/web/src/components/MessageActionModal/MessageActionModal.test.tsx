@@ -178,7 +178,7 @@ describe('MessageActionModal', () => {
       );
     });
 
-    it('says sync pauses while a for-me delete runs, and only then', async () => {
+    it('says sync pauses while a for-me delete runs on an older wacli, and only then', async () => {
       const user = userEvent.setup();
       deleteMessage.mockReturnValue(new Promise(() => {}));
       open('delete');
@@ -188,6 +188,25 @@ describe('MessageActionModal', () => {
       await user.click(screen.getByRole('button', { name: 'DELETE FOR ME' }));
 
       expect(await screen.findByRole('status')).toHaveTextContent(/sync pauses for a few seconds/i);
+    });
+
+    it('says nothing of a pause when wacli deletes through the running sync (0.31+)', async () => {
+      const user = userEvent.setup();
+      getHealth.mockResolvedValue({
+        wacliInstalled: true,
+        wacliWorking: true,
+        readOnly: false,
+        wacliCapabilities: { delegatedDeleteForMe: true },
+      });
+      deleteMessage.mockReturnValue(new Promise(() => {}));
+      open('delete');
+      await live();
+      await waitFor(() => expect(getHealth).toHaveBeenCalled());
+
+      await user.click(screen.getByRole('button', { name: 'DELETE FOR ME' }));
+
+      await waitFor(() => expect(deleteMessage).toHaveBeenCalled());
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
 
     it('offers only for-me on someone else’s message', async () => {

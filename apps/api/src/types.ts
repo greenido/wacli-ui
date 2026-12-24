@@ -258,7 +258,8 @@ export type WacliCapability =
   | 'pinMessage'
   | 'forwardCaption'
   | 'groupMembers'
-  | 'adminDelete';
+  | 'adminDelete'
+  | 'delegatedDeleteForMe';
 
 /** A member's standing in a group, as wacli's roster records it. */
 export type GroupRole = 'superadmin' | 'admin' | 'member';
