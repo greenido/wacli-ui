@@ -1,12 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import { Activity, Bookmark, ChevronDown, ChevronRight, Clock, History, Hourglass, LifeBuoy, Moon, Settings } from 'lucide-react';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
 import { useHealth } from '../../hooks/useHealth.ts';
 import { useSafeMode } from '../../hooks/useSafeMode.ts';
 import { useScheduledQueue } from '../../hooks/useScheduledQueue.ts';
 import { useSleepMode } from '../../hooks/useSleepMode.ts';
-import { POLL_ACTIVITY_MS, POLL_WAITING_MS, pollBehindFeed, wacliReadQueryOptions } from '../../lib/queryOptions.ts';
+import { POLL_WAITING_MS, pollBehindFeed, wacliReadQueryOptions } from '../../lib/queryOptions.ts';
 import { isWacliReadyForReads } from '../../lib/wacliReady.ts';
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll.ts';
 import { useAppStore } from '../../store/appStore.ts';
@@ -17,6 +17,7 @@ import { ActivityTab } from './ActivityTab.tsx';
 import { ScheduledTab } from './ScheduledTab.tsx';
 import { SavedTab } from './SavedTab.tsx';
 import { WaitingTab } from './WaitingTab.tsx';
+import { useActivityLog } from './useActivityLog.ts';
 import { useOpenMessage } from './useOpenMessage.ts';
 import { ThemeMenu } from '../ThemePicker/ThemeMenu.tsx';
 import { useScheduledActions } from './useScheduledActions.ts';
@@ -100,14 +101,7 @@ export const StatusStrip: React.FC<StatusStripProps> = ({ wsConnected, width = 2
 
   const scheduledQuery = useScheduledQueue();
 
-  const activityQuery = useInfiniteQuery({
-    queryKey: ['activity'],
-    queryFn: ({ pageParam }) => api.getActivity({ before: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-    // Polled while the log is on screen; switching back refetches it if stale.
-    refetchInterval: activeTab === 'activity' ? POLL_ACTIVITY_MS : false,
-  });
+  const activityLog = useActivityLog(activeTab === 'activity');
 
   const bookmarksQuery = useQuery({
     queryKey: ['bookmarks'],
@@ -141,8 +135,8 @@ export const StatusStrip: React.FC<StatusStripProps> = ({ wsConnected, width = 2
    * show the same send twice.
    */
   const activityRows = useMemo(
-    () => [...sortedSendLogs, ...(activityQuery.data?.pages.flatMap((p) => p.items) ?? [])],
-    [sortedSendLogs, activityQuery.data]
+    () => [...sortedSendLogs, ...activityLog.rows],
+    [sortedSendLogs, activityLog.rows]
   );
 
   // Pending first, then resolved history: what is about to happen reads above
@@ -155,13 +149,13 @@ export const StatusStrip: React.FC<StatusStripProps> = ({ wsConnected, width = 2
     [pendingScheduled, scheduledQuery.data]
   );
 
-  const activityTotal = (activityQuery.data?.pages[0]?.total ?? 0) + sortedSendLogs.length;
+  const activityTotal = activityLog.total + sortedSendLogs.length;
   const scheduledCount = scheduledQuery.data?.pages[0]?.totalPending ?? 0;
 
   const activitySentinelRef = useInfiniteScroll({
-    hasMore: activityQuery.hasNextPage,
-    isLoading: activityQuery.isFetchingNextPage,
-    onLoadMore: () => void activityQuery.fetchNextPage(),
+    hasMore: activityLog.hasNextPage,
+    isLoading: activityLog.isFetchingNextPage,
+    onLoadMore: () => void activityLog.fetchNextPage(),
   });
 
   const scheduledSentinelRef = useInfiniteScroll({
@@ -334,9 +328,9 @@ export const StatusStrip: React.FC<StatusStripProps> = ({ wsConnected, width = 2
         ) : activeTab === 'activity' ? (
           <ActivityTab
             rows={activityRows}
-            isPending={activityQuery.isPending}
-            hasNextPage={activityQuery.hasNextPage}
-            isFetchingNextPage={activityQuery.isFetchingNextPage}
+            isPending={activityLog.isPending}
+            hasNextPage={activityLog.hasNextPage}
+            isFetchingNextPage={activityLog.isFetchingNextPage}
             sentinelRef={activitySentinelRef}
             selectedJid={selectedJid}
             onOpen={openSendLog}
