@@ -96,8 +96,9 @@ export function canPin(msg: UnifiedMessage): boolean {
 
 /**
  * Someone else's group message, which wacli 0.31+ can quote in a direct chat
- * with its author. wacli also needs the author's linked ID, which it saves
- * only from 0.31 on and does not report, so an older message is refused on send.
+ * with its author. wacli also needs the author's linked ID. It saves that only
+ * from 0.31 on, only in groups that address members by it, and does not report
+ * it, so a message without one is refused on send.
  */
 export function canReplyPrivately(msg: UnifiedMessage): boolean {
   return (

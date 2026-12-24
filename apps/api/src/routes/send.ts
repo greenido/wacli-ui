@@ -92,7 +92,7 @@ const GROUP_JID = /^[\d-]{5,40}@g\.us$/;
 function privateReplyRefusal(err: unknown): string | null {
   const message = err instanceof Error ? err.message : String(err);
   if (message.includes('cannot verify the original author')) {
-    return 'wacli can only quote group messages it received on version 0.31 or later, and this one is older. Nothing was sent; you can still write to them directly.';
+    return "wacli did not save this author's WhatsApp ID, so it can't quote the message privately. That is so for messages received before wacli 0.31, and in groups that still use phone numbers. Nothing was sent; you can still write to them directly.";
   }
   const refused = ['did not write quoted message', 'not found in local store for group', 'cannot quote message', 'of quoted message'];
   return refused.some((pattern) => message.includes(pattern)) ? message : null;

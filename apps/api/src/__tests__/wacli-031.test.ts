@@ -71,12 +71,12 @@ describe('a private reply to a group message (wacli 0.31+)', () => {
     await post(REPLY).expect(403);
   });
 
-  it('explains a message from before 0.31', async () => {
+  it('explains a message whose author wacli cannot confirm', async () => {
     execWacliMock.mockRejectedValue(
       new Error('cannot verify the original author of quoted message MSG1 without a stored linked ID')
     );
     const res = await post(REPLY).expect(409);
-    expect(res.body.error).toMatch(/0\.31 or later.*Nothing was sent/);
+    expect(res.body.error).toMatch(/before wacli 0\.31, and in groups that still use phone numbers\. Nothing was sent/);
   });
 
   it('does not claim nothing was sent when the reply from sync was lost', async () => {

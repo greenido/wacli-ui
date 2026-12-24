@@ -744,7 +744,7 @@ const ReplyPrivatelyBody: React.FC<{ action: Action; readOnly: boolean; close: (
           group doesn’t see it.
         </p>
         <p className="text-[11px] font-mono text-mc-textMuted">
-          Works for messages received since wacli 0.31.
+          Works for messages received since wacli 0.31, in groups where WhatsApp shares the author’s ID.
         </p>
         {readOnly && <SafeModeNote />}
         {mutation.error && <CopyableError message={errorText(mutation.error) ?? ''} />}
