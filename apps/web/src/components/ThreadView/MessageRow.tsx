@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Reply, Smile, Check, CheckCheck, Clock, Copy, Star, Bookmark, Forward, Pencil, Pin, Trash2, History } from 'lucide-react';
+import { MessageSquareReply, Reply, Smile, Check, CheckCheck, Clock, Copy, Star, Bookmark, Forward, Pencil, Pin, Trash2, History } from 'lucide-react';
 import { detectTextDirection } from '../../lib/textDirection.ts';
 import { fullTimestamp } from '../../lib/messageDates.ts';
 import { EventCard } from './EventCard.tsx';
@@ -19,6 +19,7 @@ import {
   canFillGapBefore,
   canForward,
   canPin,
+  canReplyPrivately,
   canShowReceipts,
   type MessageActionKind,
 } from '../../lib/messageActions.ts';
@@ -57,6 +58,8 @@ interface MessageRowProps {
   canListReceipts: boolean;
   /** The installed wacli can pin a message in a chat for everyone (0.29+). */
   canPinMessages: boolean;
+  /** The installed wacli can quote a group message in a direct chat (0.31+). */
+  canReplyInPrivate: boolean;
   /** This account's user part, to pick out messages that @mention it. */
   selfUser: string | null;
 }
@@ -89,6 +92,7 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
   canFillGap,
   canListReceipts,
   canPinMessages,
+  canReplyInPrivate,
   selfUser,
 }) {
   const isMe = msg.fromMe;
@@ -264,6 +268,16 @@ export const MessageRow = React.memo<MessageRowProps>(function MessageRow({
             >
               <Reply size={12} />
             </button>
+
+            {canReplyInPrivate && canReplyPrivately(msg) && (
+              <button
+                onClick={() => onMessageAction(msg, 'reply-privately')}
+                className="p-1 hover:text-mc-accent text-mc-textMuted hover:bg-mc-surfaceHover rounded transition-colors"
+                title="Reply privately"
+              >
+                <MessageSquareReply size={12} />
+              </button>
+            )}
 
             {/* Copy Text to Clipboard */}
             <button

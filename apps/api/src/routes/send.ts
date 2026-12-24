@@ -80,6 +80,24 @@ function cardText(value: unknown): string | null {
   return trimmed;
 }
 
+/** Who a private reply can go to, and where the message it quotes can be. */
+const USER_JID = /^\d{5,20}@(?:lid|s\.whatsapp\.net)$/;
+const GROUP_JID = /^[\d-]{5,40}@g\.us$/;
+
+/**
+ * Why wacli would not quote a group message privately, or null for any other
+ * failure. wacli checks the author before it sends, so each of these means
+ * nothing went out.
+ */
+function privateReplyRefusal(err: unknown): string | null {
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.includes('cannot verify the original author')) {
+    return "wacli did not save this author's WhatsApp ID, so it can't quote the message privately. That is so for messages received before wacli 0.31, and in groups that still use phone numbers. Nothing was sent; you can still write to them directly.";
+  }
+  const refused = ['did not write quoted message', 'not found in local store for group', 'cannot quote message', 'of quoted message'];
+  return refused.some((pattern) => message.includes(pattern)) ? message : null;
+}
+
 /** Statuses are photos and videos; documents and audio go to chats. */
 const STATUS_MEDIA_MIME = /^(?:image|video)\/[\w.+-]+$/;
 
@@ -120,10 +138,11 @@ export function createSendRouter(processManager: WacliProcessManager): Router {
   // POST /api/send/text
   router.post('/send/text', requireMutationPermission, async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { to, message, replyTo, confirm } = req.body as {
+      const { to, message, replyTo, replyToChat, confirm } = req.body as {
         to?: string;
         message?: string;
         replyTo?: string;
+        replyToChat?: unknown;
         confirm?: boolean;
       };
 
@@ -145,12 +164,43 @@ export function createSendRouter(processManager: WacliProcessManager): Router {
         return;
       }
 
+      // A private reply: `replyTo` names a message in this group, and `to` is
+      // the person who wrote it (wacli 0.31+).
+      if (replyToChat !== undefined) {
+        const valid =
+          typeof replyToChat === 'string' &&
+          GROUP_JID.test(replyToChat) &&
+          USER_JID.test(to) &&
+          typeof replyTo === 'string' &&
+          replyTo.trim() !== '';
+        if (!valid) {
+          res.status(400).json({
+            success: false,
+            data: null,
+            error: 'A private reply needs "replyToChat" (a group JID), "replyTo" (a message in it) and "to" (its author\'s JID).',
+          });
+          return;
+        }
+        // An older wacli would refuse the flag with its usage text.
+        if (!(await wacliSupports('privateReply'))) {
+          res.status(501).json({
+            success: false,
+            data: null,
+            error: 'Replying privately to a group message needs wacli 0.31 or later.',
+          });
+          return;
+        }
+      }
+
       const args = ['send', 'text', '--to', to, '--message', message];
       if (replyTo) {
         args.push('--reply-to', replyTo);
       }
+      if (typeof replyToChat === 'string') {
+        args.push('--reply-to-chat', replyToChat);
+      }
 
-      logger.info('send', 'Dispatching text', { to, replyTo: replyTo || undefined });
+      logger.info('send', 'Dispatching text', { to, replyTo: replyTo || undefined, replyToChat });
 
       // Recorded before the send, settled after, so a send that never returns
       // leaves a row saying it was attempted rather than no row at all.
@@ -190,6 +240,11 @@ export function createSendRouter(processManager: WacliProcessManager): Router {
           status: 'error',
           error: err instanceof Error ? err.message : String(err),
         });
+        const refusal = replyToChat === undefined ? null : privateReplyRefusal(err);
+        if (refusal) {
+          res.status(409).json({ success: false, data: null, error: refusal });
+          return;
+        }
         throw err;
       }
     } catch (err) {
