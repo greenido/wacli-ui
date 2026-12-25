@@ -193,6 +193,37 @@ describe('Normalize utilities', () => {
     expect(msg.text).toBe('Sent from phone');
   });
 
+  it('reads the sender, attachment and reaction from the fields wacli puts in a live event', () => {
+    const event = {
+      Chat: '15550100001@s.whatsapp.net',
+      ID: 'WH-1',
+      SenderJID: '15550100001@s.whatsapp.net',
+      Timestamp: '2026-12-25T12:05:00Z',
+      FromMe: false,
+      PushName: 'Ada',
+      Media: null,
+      ReactionToID: '',
+      ReactionEmoji: '',
+    };
+    expect(normalizeWebhookMessage({ ...event, Text: 'hi' })).toMatchObject({
+      senderName: 'Ada',
+      mediaType: null,
+      reactionToId: null,
+    });
+
+    const Media = { Type: 'image', Caption: 'the view', Filename: '', MimeType: 'image/jpeg' };
+    expect(normalizeWebhookMessage({ ...event, Media })).toMatchObject({
+      mediaType: 'image',
+      mediaCaption: 'the view',
+      filename: null,
+      mimeType: 'image/jpeg',
+    });
+
+    expect(
+      normalizeWebhookMessage({ ...event, ReactionToID: 'WH-0', ReactionEmoji: '👍' })
+    ).toMatchObject({ reactionToId: 'WH-0', reactionEmoji: '👍' });
+  });
+
   it('carries wacli 0.29’s HD link from a stored message and a webhook', () => {
     const hd = normalizeMessage({
       MsgID: 'HD-1',

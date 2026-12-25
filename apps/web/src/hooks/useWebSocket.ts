@@ -167,10 +167,10 @@ export function useWebSocket() {
             // twice again — so gathering state inside one, as this used to,
             // meant the read receipt below could be sent several times for a
             // single message.
-            const railChat = queryClient
+            const railChats = queryClient
               .getQueriesData<UnifiedChat[]>({ queryKey: ['chats'] })
-              .flatMap(([, chats]) => chats ?? [])
-              .find((c) => c.jid === newMsg.chatJid);
+              .flatMap(([, chats]) => chats ?? []);
+            const railChat = railChats.find((c) => c.jid === newMsg.chatJid);
             const chatIsInRail = Boolean(railChat);
 
             queryClient.setQueriesData<UnifiedChat[]>({ queryKey: ['chats'] }, (old) => {
@@ -252,7 +252,7 @@ export function useWebSocket() {
                 } catch {
                   // Selection still applies for this session.
                 }
-              });
+              }, railChats.find((c) => c.jid === newMsg.senderJid)?.name);
             }
           } else if (payload.type === 'message.receipt') {
             const { chatJid, messageIds, status } = payload.data;
