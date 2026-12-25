@@ -1,6 +1,6 @@
 {
   "name": "wacli-mission-control",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "Local WhatsApp operator console powered by wacli",
   "keywords": [
     "whatsapp",
