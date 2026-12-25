@@ -24,6 +24,15 @@ export function notificationsSupported(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window;
 }
 
+/**
+ * Browsers refuse notifications on a plain-http page unless its host is the
+ * loopback address or `localhost`, and report it as `denied`. A custom name
+ * from the hosts file lands here, and no browser setting page would fix it.
+ */
+export function notificationsNeedSecureOrigin(): boolean {
+  return typeof window !== 'undefined' && window.isSecureContext === false;
+}
+
 export function notificationPermission(): NotificationPermission {
   return notificationsSupported() ? Notification.permission : 'denied';
 }
@@ -102,10 +111,15 @@ export function messageNotificationContent(msg: UnifiedMessage): MessageNotifica
     title: isGroup ? chatName : sender || chatName,
     // In a group the row header is the group, so the body has to name the speaker.
     body: isGroup && sender ? `${sender}: ${preview}` : preview,
-    // One notification per chat: a chatty thread replaces its own, it does not stack.
-    tag: `wacli-chat-${msg.chatJid}`,
+    // Per message, so several open tabs raise one notification between them.
+    // Not per chat: Chrome on macOS files a reused tag straight into
+    // Notification Center without a banner, and ignores `renotify`.
+    tag: `wacli-msg-${msg.chatJid}-${msg.msgId}`,
   };
 }
+
+/** Each chat's notification still on show, so its next message can replace it. */
+const shownByChat = new Map<string, Notification>();
 
 /**
  * Raises the notification and returns a disposer, or null when policy or the
@@ -121,7 +135,13 @@ export function showMessageNotification(
   const { title, body, tag } = messageNotificationContent(msg);
 
   try {
+    // One notification per chat: a chatty thread replaces its own, it does not stack.
+    shownByChat.get(msg.chatJid)?.close();
     const notification = new Notification(title, { body, tag, silent: false });
+    shownByChat.set(msg.chatJid, notification);
+    notification.onclose = () => {
+      if (shownByChat.get(msg.chatJid) === notification) shownByChat.delete(msg.chatJid);
+    };
     notification.onclick = () => {
       try {
         window.focus();

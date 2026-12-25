@@ -9,6 +9,7 @@ import { formatWhen } from '../../lib/scheduleTime.ts';
 import {
   notificationPermission,
   notificationsEnabled,
+  notificationsNeedSecureOrigin,
   notificationsSupported,
   requestNotificationPermission,
   setNotificationsEnabled,
@@ -78,6 +79,8 @@ const NotificationToggle: React.FC = () => {
       <p className="text-[11px] text-mc-textMuted font-sans">
         {!supported
           ? 'This browser cannot show desktop notifications.'
+          : isBlocked && notificationsNeedSecureOrigin()
+          ? 'Your browser only allows notifications on a secure address. Open Mission Control at 127.0.0.1 or localhost (same port) and turn them on there.'
           : isBlocked
           ? 'Blocked in your browser settings. Allow notifications for this site, then re-open Settings.'
           : isOn

@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SettingsModal } from './SettingsModal.tsx';
 import { useAppStore } from '../../store/appStore.ts';
 import { useDozeStore } from '../../store/dozeStore.ts';
+import { notificationsEnabled } from '../../lib/notifications.ts';
 import type { SleepState } from '../../types.ts';
 
 const getHealth = vi.hoisted(() => vi.fn());
@@ -143,5 +144,58 @@ describe('SettingsModal auto-doze', () => {
     await user.tab();
     expect(minutes).toHaveValue(120);
     expect(useDozeStore.getState().settings.minutes).toBe(120);
+  });
+});
+
+describe('SettingsModal desktop notifications', () => {
+  const requestPermission = vi.fn();
+
+  beforeEach(() => {
+    localStorage.clear();
+    requestPermission.mockReset();
+    getSettings.mockResolvedValue({ currentLogFile: null });
+    getMode.mockResolvedValue({ readOnly: false });
+    getSleep.mockResolvedValue({ sleeping: false, since: null });
+    useAppStore.setState({ activeModal: 'settings' });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function renderWith(permission: NotificationPermission, isSecureContext: boolean) {
+    vi.stubGlobal('Notification', { permission, requestPermission });
+    vi.stubGlobal('isSecureContext', isSecureContext);
+    renderSettings({ sleeping: false, since: null });
+    const row = screen.getByText('DESKTOP NOTIFICATIONS').closest('div.space-y-2') as HTMLElement;
+    return within(row);
+  }
+
+  it('turns on once the browser grants permission', async () => {
+    requestPermission.mockResolvedValue('granted');
+    const row = renderWith('default', true);
+
+    await userEvent.setup().click(row.getByRole('button', { name: 'OFF' }));
+
+    expect(await row.findByRole('button', { name: 'ON' })).toBeInTheDocument();
+    expect(notificationsEnabled()).toBe(true);
+  });
+
+  it('stays off when the operator declines', async () => {
+    requestPermission.mockResolvedValue('denied');
+    const row = renderWith('default', true);
+
+    await userEvent.setup().click(row.getByRole('button', { name: 'OFF' }));
+
+    expect(await row.findByText(/blocked in your browser settings/i)).toBeInTheDocument();
+    expect(notificationsEnabled()).toBe(false);
+  });
+
+  it('blames the address, not the browser settings, on a plain-http custom name', () => {
+    const row = renderWith('denied', false);
+
+    expect(row.getByText(/only allows notifications on a secure address/i)).toBeInTheDocument();
+    expect(row.queryByText(/blocked in your browser settings/i)).not.toBeInTheDocument();
+    expect(row.getByRole('button', { name: 'OFF' })).toBeDisabled();
   });
 });

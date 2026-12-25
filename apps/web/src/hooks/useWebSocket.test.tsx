@@ -302,6 +302,7 @@ class FakeNotification {
   static requestPermission = vi.fn().mockResolvedValue('granted' as NotificationPermission);
 
   onclick: (() => void) | null = null;
+  onclose: (() => void) | null = null;
   closed = false;
 
   constructor(public title: string, public options: NotificationOptions) {
@@ -310,6 +311,7 @@ class FakeNotification {
 
   close() {
     this.closed = true;
+    this.onclose?.();
   }
 }
 
@@ -345,6 +347,46 @@ describe('useWebSocket desktop notifications', () => {
     expect(FakeNotification.instances[0].title).toBe('Alice');
     expect(FakeNotification.instances[0].options.body).toBe('the newest line');
 
+    unmount();
+  });
+
+  it('pings again for a second message in the same chat', () => {
+    queryClient.setQueryData(['chats', '', 'all'], [chat()]);
+    const { socket, unmount } = mount();
+
+    act(() => {
+      socket.emit({ type: 'message.new', data: message(), ts: '2026-09-01T11:00:00Z' });
+      socket.emit({
+        type: 'message.new',
+        data: message({ msgId: 'MSG-2', text: 'still there?' }),
+        ts: '2026-09-01T11:00:05Z',
+      });
+    });
+
+    // The first is closed rather than replaced by tag: macOS shows no banner
+    // for a tag it has already seen.
+    const [first, second] = FakeNotification.instances;
+    expect(first.closed).toBe(true);
+    expect(second.closed).toBe(false);
+    expect(second.options.tag).not.toBe(first.options.tag);
+
+    unmount();
+  });
+
+  it("leaves another chat's notification up", () => {
+    queryClient.setQueryData(['chats', '', 'all'], [chat()]);
+    const { socket, unmount } = mount();
+
+    act(() => {
+      socket.emit({ type: 'message.new', data: message(), ts: '2026-09-01T11:00:00Z' });
+      socket.emit({
+        type: 'message.new',
+        data: message({ chatJid: 'bob@s.whatsapp.net', msgId: 'MSG-2' }),
+        ts: '2026-09-01T11:00:05Z',
+      });
+    });
+
+    expect(FakeNotification.instances.map((n) => n.closed)).toEqual([false, false]);
     unmount();
   });
 
