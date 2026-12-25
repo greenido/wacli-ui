@@ -150,9 +150,10 @@ describe('messageNotificationContent', () => {
     expect(content.body).toBe('\u{1F3A4} Voice message');
   });
 
-  it('tags per chat so one busy thread replaces itself instead of stacking', () => {
-    expect(messageNotificationContent(message()).tag).toBe(
-      messageNotificationContent(message({ msgId: 'MSG-2' })).tag
+  it('tags per message, so tabs share one notification but a new message gets its own banner', () => {
+    expect(messageNotificationContent(message()).tag).toBe(messageNotificationContent(message()).tag);
+    expect(messageNotificationContent(message({ msgId: 'MSG-2' })).tag).not.toBe(
+      messageNotificationContent(message()).tag
     );
     expect(messageNotificationContent(message({ chatJid: 'bob@s.whatsapp.net' })).tag).not.toBe(
       messageNotificationContent(message()).tag
