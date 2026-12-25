@@ -143,6 +143,32 @@ describe('messageNotificationContent', () => {
     expect(content.body).toBe('Bob: ping');
   });
 
+  it('prefers the saved contact name over the name the sender chose', () => {
+    const content = messageNotificationContent(message({ chatName: 'Ada Lovelace', senderName: 'ada_l' }));
+    expect(content.title).toBe('Ada Lovelace');
+  });
+
+  it("uses the sender's WhatsApp name for an unsaved number, which wacli names by its digits", () => {
+    const jid = '15550100001@s.whatsapp.net';
+    for (const chatName of ['15550100001', jid, '']) {
+      const unsaved = message({ chatJid: jid, senderJid: jid, chatName, senderName: 'Ada' });
+      expect(messageNotificationContent(unsaved).title).toBe('Ada');
+    }
+  });
+
+  it('falls back to the number only when there is no name at all', () => {
+    const jid = '15550100001@s.whatsapp.net';
+    const nameless = message({ chatJid: jid, senderJid: jid, chatName: '', senderName: '' });
+    expect(messageNotificationContent(nameless).title).toBe('15550100001');
+  });
+
+  it("names a group's speaker by the saved name when there is one", () => {
+    const inGroup = message({ chatJid: 'team@g.us', chatName: 'Ops Team', senderName: 'bobby' });
+    expect(messageNotificationContent(inGroup, 'Bob Example').body).toBe('Bob Example: ping');
+    // A rail row that is itself only a number is no better than the push name.
+    expect(messageNotificationContent(inGroup, 'alice').body).toBe('bobby: ping');
+  });
+
   it('describes media instead of showing an empty body', () => {
     const content = messageNotificationContent(
       message({ text: '', displayText: '', mediaType: 'audio' })

@@ -1,6 +1,7 @@
 import type { UnifiedChat, UnifiedMessage } from '../types.ts';
 import { messagePreviewText } from './messagePreview.ts';
 import { isChatMuted } from './chatState.ts';
+import { chatDisplayName } from './chatDisplayName.ts';
 
 export const NOTIFICATIONS_STORAGE_KEY = 'wacli_notifications_enabled';
 
@@ -100,11 +101,31 @@ export interface MessageNotification {
   tag: string;
 }
 
-/** The notification's own copy, separated from the decision to show one. */
-export function messageNotificationContent(msg: UnifiedMessage): MessageNotification {
+/** The name given for a JID, or '' when it is only the JID or its number again. */
+function realName(jid: string, name: string | undefined): string {
+  const shown = chatDisplayName(jid, name);
+  return shown === chatDisplayName(jid) ? '' : shown;
+}
+
+/**
+ * The notification's own copy, separated from the decision to show one.
+ *
+ * A person goes by the operator's name for them, then by the name they gave
+ * themselves on WhatsApp (all a live message carries), and by number only when
+ * there is neither. `savedSenderName` is the rail's name for the sender's own
+ * chat, the one place a group member's saved name is in hand.
+ */
+export function messageNotificationContent(
+  msg: UnifiedMessage,
+  savedSenderName?: string
+): MessageNotification {
   const isGroup = msg.chatJid.endsWith('@g.us');
-  const chatName = msg.chatName || msg.chatJid.split('@')[0];
-  const sender = msg.senderName || msg.senderJid.split('@')[0];
+  const chatName = chatDisplayName(msg.chatJid, msg.chatName);
+  const sender =
+    realName(msg.senderJid, savedSenderName) ||
+    (isGroup ? '' : realName(msg.chatJid, msg.chatName)) ||
+    realName(msg.senderJid, msg.senderName) ||
+    msg.senderJid.split('@')[0];
   const preview = messagePreviewText(msg) || 'New message';
 
   return {
@@ -128,11 +149,12 @@ const shownByChat = new Map<string, Notification>();
  */
 export function showMessageNotification(
   msg: UnifiedMessage,
-  onClick: () => void
+  onClick: () => void,
+  savedSenderName?: string
 ): (() => void) | null {
   if (!notificationsSupported() || Notification.permission !== 'granted') return null;
 
-  const { title, body, tag } = messageNotificationContent(msg);
+  const { title, body, tag } = messageNotificationContent(msg, savedSenderName);
 
   try {
     // One notification per chat: a chatty thread replaces its own, it does not stack.

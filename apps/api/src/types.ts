@@ -434,7 +434,14 @@ export interface RawWebhookMessage {
   FromMe: boolean;
   Text?: string;
   ChatName?: string;
+  /** Not sent by wacli, whose live events name the sender only by `PushName`. */
   SenderName?: string;
+  /** The name the sender gave themselves on WhatsApp, not the operator's saved one. */
+  PushName?: string;
+  /** How wacli describes an attachment; the flat fields below are not in its events. */
+  Media?: { Type?: string; Caption?: string; Filename?: string; MimeType?: string } | null;
+  ReactionToID?: string;
+  ReactionEmoji?: string;
   MediaType?: string;
   MediaCaption?: string;
   Filename?: string;

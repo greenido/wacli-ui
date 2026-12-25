@@ -350,6 +350,23 @@ describe('useWebSocket desktop notifications', () => {
     unmount();
   });
 
+  it("names a group's speaker as the rail names their own chat", () => {
+    queryClient.setQueryData(['chats', '', 'all'], [chat()]);
+    const { socket, unmount } = mount();
+
+    act(() => {
+      socket.emit({
+        type: 'message.new',
+        data: message({ chatJid: 'team@g.us', chatName: 'Ops Team', senderJid: 'alice@s.whatsapp.net', senderName: 'ally' }),
+        ts: '2026-09-01T11:00:00Z',
+      });
+    });
+
+    expect(FakeNotification.instances[0].title).toBe('Ops Team');
+    expect(FakeNotification.instances[0].options.body).toBe('Alice: the newest line');
+    unmount();
+  });
+
   it('pings again for a second message in the same chat', () => {
     queryClient.setQueryData(['chats', '', 'all'], [chat()]);
     const { socket, unmount } = mount();
