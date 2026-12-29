@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { sortChats } from './chatOrder.ts';
 import {
   hasMessage,
   patchMessages,
@@ -7,7 +8,6 @@ import {
   type MessagePages,
 } from './messagePages.ts';
 import type { UnifiedChat, UnifiedMessage } from '../types.ts';
-import { sortChats } from './chatOrder.ts';
 
 /**
  * A send shows in its thread from the moment it is confirmed, not from the

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
+import { sortChats } from '../../lib/chatOrder.ts';
 import { cancelPendingRead, markChatAsRead } from '../../lib/chatRead.ts';
 import { applyChatState, describeChatState, type ChatStateChange } from '../../lib/chatState.ts';
-import { sortChats } from '../../lib/chatOrder.ts';
 import { useSafeMode } from '../../hooks/useSafeMode.ts';
 import type { UnifiedChat } from '../../types.ts';
 
