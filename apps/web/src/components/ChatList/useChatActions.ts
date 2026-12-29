@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
 import { cancelPendingRead, markChatAsRead } from '../../lib/chatRead.ts';
 import { applyChatState, describeChatState, type ChatStateChange } from '../../lib/chatState.ts';
+import { sortChats } from '../../lib/chatOrder.ts';
 import { useSafeMode } from '../../hooks/useSafeMode.ts';
 import type { UnifiedChat } from '../../types.ts';
 
@@ -41,8 +42,11 @@ export function useChatActions() {
       // A poll already on its way back would land the old state on top of
       // the new one.
       await queryClient.cancelQueries({ queryKey: ['chats'] });
+      // Re-sorted, not just mapped: pinning shows at once instead of waiting
+      // for the settled refetch to move the row, and unpinning drops it back
+      // into its recency place among the unpinned.
       queryClient.setQueriesData<UnifiedChat[]>({ queryKey: ['chats'] }, (old) =>
-        old?.map((c) => (c.jid === chat.jid ? applyChatState(c, change) : c))
+        old ? sortChats(old.map((c) => (c.jid === chat.jid ? applyChatState(c, change) : c))) : old
       );
     },
     onSuccess: (_data, { chat, change }) => {

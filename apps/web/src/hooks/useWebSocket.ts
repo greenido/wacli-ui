@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAppStore } from '../store/appStore.ts';
 import { useDozeStore } from '../store/dozeStore.ts';
 import { chatFromMessage } from '../lib/chatFromMessage.ts';
+import { sortChats } from '../lib/chatOrder.ts';
 import { markChatAsRead } from '../lib/chatRead.ts';
 import { messagePreviewText } from '../lib/messagePreview.ts';
 import {
@@ -177,7 +178,10 @@ export function useWebSocket() {
               if (!old) return old;
               if (!old.some((c) => c.jid === newMsg.chatJid)) return old;
 
-              return old.map((c) => {
+              // Pinned chats stay above unpinned ones, as the fetched list has
+              // them — recency alone would pull them down on every message and
+              // the next poll would lift them back, so the rail would jump.
+              return sortChats(old.map((c) => {
                 if (c.jid !== newMsg.chatJid) return c;
 
                 const patched = preview
@@ -203,11 +207,7 @@ export function useWebSocket() {
                       unread: true,
                       unreadCount: c.unreadCount + 1,
                     };
-              }).sort((a, b) => {
-                const tsA = a.lastMessageTs ? new Date(a.lastMessageTs).getTime() : 0;
-                const tsB = b.lastMessageTs ? new Date(b.lastMessageTs).getTime() : 0;
-                return tsB - tsA;
-              });
+              }));
             });
 
             // A message arriving in the conversation the operator is looking at

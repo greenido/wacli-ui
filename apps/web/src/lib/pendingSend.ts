@@ -7,6 +7,7 @@ import {
   type MessagePages,
 } from './messagePages.ts';
 import type { UnifiedChat, UnifiedMessage } from '../types.ts';
+import { sortChats } from './chatOrder.ts';
 
 /**
  * A send shows in its thread from the moment it is confirmed, not from the
@@ -25,7 +26,7 @@ export interface PendingSend {
   file?: File;
 }
 
-/** Puts the send on the front of its thread and its chat on top of the rail. */
+/** Puts the send on the front of its thread, and its chat in its rail-order place. */
 export function paintPendingSend(queryClient: QueryClient, pendingId: string, send: PendingSend): void {
   const now = new Date().toISOString();
   const msg: UnifiedMessage = {
@@ -79,7 +80,9 @@ export function paintPendingSend(queryClient: QueryClient, pendingId: string, se
           unread: false,
           unreadCount: 0,
         };
-    return [updated, ...chats.filter((c) => c.jid !== send.chatJid)];
+    // The send makes its chat the newest in its group, pinned or not — never
+    // above a pinned chat it does not belong ahead of.
+    return sortChats([updated, ...chats.filter((c) => c.jid !== send.chatJid)]);
   });
 }
 
