@@ -637,6 +637,54 @@ describe('RunLogger structured output', () => {
   });
 });
 
+describe('RunLogger terminal level', () => {
+  let tmpLogsDir: string;
+  let printed: string;
+
+  beforeEach(() => {
+    tmpLogsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wacli-test-console-'));
+    printed = '';
+    const capture = (chunk: unknown) => {
+      printed += String(chunk);
+      return true;
+    };
+    vi.spyOn(process.stdout, 'write').mockImplementation(capture);
+    vi.spyOn(process.stderr, 'write').mockImplementation(capture);
+  });
+
+  afterEach(() => {
+    vi.mocked(process.stdout.write).mockRestore();
+    vi.mocked(process.stderr.write).mockRestore();
+    vi.unstubAllEnvs();
+    fs.rmSync(tmpLogsDir, { recursive: true, force: true });
+  });
+
+  const logEach = () => {
+    const logger = new RunLogger(tmpLogsDir, { console: true, color: false, file: true });
+    logger.info('api', 'routine line');
+    logger.warn('api', 'warning line');
+    logger.error('api', 'error line');
+    return fs.readFileSync(logger.getFilePath()!, 'utf8');
+  };
+
+  it('prints only WARN and up by default, while the run log keeps INFO', () => {
+    vi.stubEnv('LOG_LEVEL', undefined);
+    const file = logEach();
+
+    expect(printed).not.toContain('INFO');
+    expect(printed).toContain('warning line');
+    expect(printed).toContain('error line');
+    expect(file).toContain('routine line');
+  });
+
+  it('prints routine lines again when LOG_LEVEL asks for them', () => {
+    vi.stubEnv('LOG_LEVEL', 'INFO');
+    logEach();
+
+    expect(printed).toContain('routine line');
+  });
+});
+
 describe('parseLogLevel', () => {
   it('accepts a level in any casing', () => {
     expect(parseLogLevel('debug')).toBe('DEBUG');
