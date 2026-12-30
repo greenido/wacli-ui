@@ -26,6 +26,9 @@ const LEVEL_WEIGHT: Record<LogLevel, number> = { DEBUG: 10, INFO: 20, WARN: 30, 
 
 export const DEFAULT_LOG_LEVEL: LogLevel = 'INFO';
 
+/** The terminal only interrupts for trouble; routine lines are for the run log. */
+export const DEFAULT_CONSOLE_LOG_LEVEL: LogLevel = 'WARN';
+
 /** Unrecognised values fall back rather than silencing the log by typo. */
 export function parseLogLevel(raw: string | undefined, fallback: LogLevel = DEFAULT_LOG_LEVEL): LogLevel {
   const candidate = (raw ?? '').trim().toUpperCase();
@@ -131,7 +134,10 @@ const DIM = '\u001b[90m';
 const RESET = '\u001b[0m';
 
 export interface RunLoggerOptions {
-  /** Lines below this are dropped. Defaults to `$LOG_LEVEL`, else INFO. */
+  /**
+   * Lines below this are dropped, from the terminal and the run log alike.
+   * Defaults to `$LOG_LEVEL`, else WARN on the terminal and INFO in the file.
+   */
   level?: LogLevel;
   /** Mirror to the terminal. Off under test, where it is only noise. */
   console?: boolean;
@@ -164,6 +170,7 @@ export class RunLogger {
   private logFilePath: string | null = null;
   private logsDir: string;
   private level: LogLevel;
+  private consoleLevel: LogLevel;
   private consoleEnabled: boolean;
   private useColor: boolean;
   private fileEnabled: boolean;
@@ -180,6 +187,7 @@ export class RunLogger {
 
   constructor(customLogsDir?: string, options: RunLoggerOptions = {}) {
     this.level = options.level ?? parseLogLevel(process.env.LOG_LEVEL);
+    this.consoleLevel = options.level ?? parseLogLevel(process.env.LOG_LEVEL, DEFAULT_CONSOLE_LOG_LEVEL);
     this.fileEnabled = options.file ?? isDiskLoggingEnabled();
     // Resolved only when there is a file to write: finding the config directory
     // creates it, and the shared logger is built on import.
@@ -271,6 +279,7 @@ export class RunLogger {
   /** Turn the volume up or down without a restart, e.g. from a debug toggle. */
   public setLevel(level: LogLevel): void {
     this.level = level;
+    this.consoleLevel = level;
   }
 
   public isEnabled(level: LogLevel): boolean {
@@ -359,7 +368,7 @@ export class RunLogger {
     fieldText: string,
     stack: string | null
   ): void {
-    if (!this.consoleEnabled) return;
+    if (!this.consoleEnabled || LEVEL_WEIGHT[level] < LEVEL_WEIGHT[this.consoleLevel]) return;
 
     const time = iso.slice(11, 23);
     const head = `${this.paint(DIM, time)} ${this.paint(COLOR[level], level.padEnd(5))} ${this.paint(

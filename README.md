@@ -364,8 +364,8 @@ Mission Control reads a `.env` file from the directory you start it in (`apps/ap
 | `WACLI_PROJECT_STATS_URL` | this repo's `stats` branch | Where Project pulse reads `stats.json`, for a fork that publishes its own. Must be `https`, or `http` to `127.0.0.1`/`localhost` |
 | `WACLI_DB_FILE` | `~/.wacli-mission-control/mission-control.db` | Where safe mode, the scheduled queue, the activity log, bookmarks, tags and sleep state live |
 | `WACLI_LOG_WEBHOOK_PAYLOADS` | `0` | `1` logs full inbound webhook payloads. Off by default, so message bodies and contact details stay out of log files |
-| `LOG` | `0` | `1` also writes `~/.wacli-mission-control/logs/run-<timestamp>.log`. Events always go to the terminal |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN` or `ERROR`. `DEBUG` adds per-command timings, subprocess failures and wacli's own stderr |
+| `LOG` | `0` | `1` also writes `~/.wacli-mission-control/logs/run-<timestamp>.log`, from `INFO` up. The terminal shows `WARN` and up either way |
+| `LOG_LEVEL` | `WARN` on the terminal, `INFO` in the file | `DEBUG`, `INFO`, `WARN` or `ERROR`; setting it applies to both. `DEBUG` adds per-command timings, subprocess failures and wacli's own stderr |
 | `NO_COLOR` | unset | Any value turns off ANSI colour in terminal logs |
 | `STATIC_WEB_DIR` | the bundled `apps/web/dist` | Serve the UI from a different build directory |
 | `VITE_API_URL` | the page's own origin | Build time: the API base URL the web app calls |
@@ -481,7 +481,7 @@ Event types: `message.new`, `message.receipt`, `chat.presence`, `chat.update`, `
 
 ## Reading the logs
 
-Events always go to the terminal. Start with `LOG=1` to also write `~/.wacli-mission-control/logs/run-<timestamp>.log`, readable by you alone. Every line is one event with the same shape: a constant message, then the details as `key=value` fields.
+The terminal shows only `WARN` and `ERROR`, so silence is good news. Set `LOG_LEVEL=INFO` to see routine events too, or start with `LOG=1` to write them to `~/.wacli-mission-control/logs/run-<timestamp>.log`, readable by you alone. Every line is one event with the same shape: a constant message, then the details as `key=value` fields.
 
 ```
 [2026-09-04T20:20:25.976Z] [INFO] [http] GET /chats status=200 durationMs=155 query="limit=100&archived=false"
