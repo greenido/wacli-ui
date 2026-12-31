@@ -177,6 +177,65 @@ describe('useWebSocket chat rail reconciliation', () => {
     unmount();
   });
 
+  it('keeps a pinned chat on top when a newer message lands in an unpinned one', () => {
+    // The fetched rail has the pinned chat first, however old its last
+    // message is. Patching in a newer unpinned message must not demote it —
+    // the next poll would lift it back, and the rail would jump every time.
+    queryClient.setQueryData(['chats', '', 'all'], [
+      chat({ jid: 'pinned@s.whatsapp.net', name: 'Pinned', pinned: true, lastMessageTs: '2026-08-01T10:00:00Z' }),
+      chat({ jid: 'bob@s.whatsapp.net', name: 'Bob', lastMessageTs: '2026-09-01T09:00:00Z' }),
+    ]);
+    const { socket, unmount } = mount();
+
+    act(() => {
+      socket.emit({
+        type: 'message.new',
+        data: message({ chatJid: 'bob@s.whatsapp.net', senderJid: 'bob@s.whatsapp.net', senderName: 'Bob', ts: '2026-09-01T11:00:00Z' }),
+        ts: '2026-09-01T11:00:00Z',
+      });
+    });
+
+    const rail = queryClient.getQueryData<UnifiedChat[]>(['chats', '', 'all'])!;
+    expect(rail.map((c) => c.jid)).toEqual(['pinned@s.whatsapp.net', 'bob@s.whatsapp.net']);
+    expect(rail[1].lastMessageTs).toBe('2026-09-01T11:00:00Z');
+    expect(rail[1].unreadCount).toBe(1);
+
+    unmount();
+  });
+
+  it('keeps a chat that receives a message in its pinned place among the pinned', () => {
+    queryClient.setQueryData(['chats', '', 'all'], [
+      chat({ jid: 'pinned-a@s.whatsapp.net', name: 'Pinned A', pinned: true, lastMessageTs: '2026-09-01T10:00:00Z' }),
+      chat({ jid: 'pinned-b@s.whatsapp.net', name: 'Pinned B', pinned: true, lastMessageTs: '2026-09-01T09:00:00Z' }),
+      chat({ jid: 'bob@s.whatsapp.net', name: 'Bob', lastMessageTs: '2026-09-01T12:00:00Z' }),
+    ]);
+    const { socket, unmount } = mount();
+
+    act(() => {
+      socket.emit({
+        type: 'message.new',
+        data: message({
+          chatJid: 'pinned-b@s.whatsapp.net',
+          senderJid: 'pinned-b@s.whatsapp.net',
+          senderName: 'Pinned B',
+          ts: '2026-09-01T13:00:00Z',
+        }),
+        ts: '2026-09-01T13:00:00Z',
+      });
+    });
+
+    // Within the pinned group recency still rules, so B passes A — but
+    // neither drops below the unpinned chat, however new its message is.
+    const rail = queryClient.getQueryData<UnifiedChat[]>(['chats', '', 'all'])!;
+    expect(rail.map((c) => c.jid)).toEqual([
+      'pinned-b@s.whatsapp.net',
+      'pinned-a@s.whatsapp.net',
+      'bob@s.whatsapp.net',
+    ]);
+
+    unmount();
+  });
+
   it('clears unread and marks read when the message lands in the open chat', async () => {
     queryClient.setQueryData(['chats', '', 'all'], [chat({ unreadCount: 2, unread: true })]);
     useAppStore.setState({ selectedChat: chat() });

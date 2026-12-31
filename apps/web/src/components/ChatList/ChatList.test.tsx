@@ -54,6 +54,11 @@ function renderList() {
   );
 }
 
+/** The rail's row order, as the row-menu buttons read top to bottom. */
+function railOrder(): (string | null)[] {
+  return screen.getAllByRole('button', { name: /Actions for/ }).map((b) => b.getAttribute('aria-label'));
+}
+
 describe('ChatList tag filter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -374,6 +379,43 @@ describe('ChatList chat actions', () => {
     expect(setChatState).toHaveBeenCalledWith({ chat: BOB.jid, action: 'pin' });
     expect(await screen.findByRole('status')).toHaveTextContent('Pinned Bob');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('moves a pinned chat to the top at once, before the archive answers', async () => {
+    const user = userEvent.setup();
+    // Held open on purpose: the optimistic move is what is under test, and a
+    // settled refetch would mask a row the optimistic patch left in place.
+    setChatState.mockImplementation(() => new Promise(() => {}));
+    getChats.mockResolvedValue([
+      chat(ALICE.jid, ALICE.name, { lastMessageTs: '2026-09-01T11:00:00Z' }),
+      chat(BOB.jid, BOB.name, { lastMessageTs: '2026-09-01T09:00:00Z' }),
+    ]);
+    await renderLive();
+    expect(railOrder()).toEqual(['Actions for Alice', 'Actions for Bob']);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for Bob' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Pin chat/ }));
+
+    await waitFor(() => expect(setChatState).toHaveBeenCalledWith({ chat: BOB.jid, action: 'pin' }));
+    await waitFor(() => expect(railOrder()).toEqual(['Actions for Bob', 'Actions for Alice']));
+  });
+
+  it('drops an unpinned chat back into recency order at once', async () => {
+    const user = userEvent.setup();
+    // Held open for the same reason as the pin test above.
+    setChatState.mockImplementation(() => new Promise(() => {}));
+    getChats.mockResolvedValue([
+      chat(BOB.jid, BOB.name, { pinned: true, lastMessageTs: '2026-09-01T09:00:00Z' }),
+      chat(ALICE.jid, ALICE.name, { lastMessageTs: '2026-09-01T11:00:00Z' }),
+    ]);
+    await renderLive();
+    expect(railOrder()).toEqual(['Actions for Bob', 'Actions for Alice']);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for Bob' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Unpin chat/ }));
+
+    await waitFor(() => expect(setChatState).toHaveBeenCalledWith({ chat: BOB.jid, action: 'unpin' }));
+    await waitFor(() => expect(railOrder()).toEqual(['Actions for Alice', 'Actions for Bob']));
   });
 
   it('offers the three mute lengths, and sends the one picked', async () => {
