@@ -19,6 +19,18 @@ updates:
       development:
         dependency-type: development
         update-types: [minor, patch]
+    # Held back for now. Drop an entry once its blocker is gone.
+    ignore:
+      # Vitest cannot read a jsdom 31.3 Blob. package.json pins 31.2.x too, so
+      # lift both together.
+      - dependency-name: jsdom
+        versions: ['>=31.3.0']
+      # typescript-eslint does not support it yet.
+      - dependency-name: typescript
+        versions: ['>=7.0.0']
+      # Needs a migration (PostCSS plugin, CSS directives, config), not a bump.
+      - dependency-name: tailwindcss
+        versions: ['>=4.0.0']
 
   - package-ecosystem: github-actions
     directory: /
